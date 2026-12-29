@@ -34,6 +34,7 @@ public class Program
         builder.Services.AddScoped<IAdminService, AdminService>();
         builder.Services.AddScoped<AdminOnlyFilter>();
         builder.Services.AddScoped<IPaymentService, PaymentService>();
+        builder.Services.AddScoped<IHeldRefundService, PaymentService>();
         builder.Services.AddScoped<ExternalTokenStore>();
         builder.Services.AddSingleton<TicketQrPayload>();
         builder.Services.AddExceptionHandler<GlobalExceptionHandler>();

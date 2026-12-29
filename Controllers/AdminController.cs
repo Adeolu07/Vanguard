@@ -1,4 +1,5 @@
 using Tripfinity.Interfaces;
+using Tripfinity.Models.Data.Response;
 using Tripfinity.Models.Tables;
 using Tripfinity.Models.ViewModels;
 using Tripfinity.Utilities;
@@ -12,18 +13,20 @@ public class AdminController : ParentController
 {
     private readonly IAdminService _adminService;
     private readonly ICashOutService _cashOuts;
+    private readonly IHeldRefundService _refunds;
 
-    public AdminController(IAdminService adminService, ICashOutService cashOuts)
+    public AdminController(IAdminService adminService, ICashOutService cashOuts, IHeldRefundService refunds)
     {
         _adminService = adminService;
         _cashOuts = cashOuts;
+        _refunds = refunds;
     }
 
     [HttpGet]
     public async Task<IActionResult> Index()
     {
         ViewBag.Overview = await _adminService.GetOverviewAsync();
-        ViewBag.Held = (await _cashOuts.GetHeldAsync()).Count;
+        ViewBag.Held = (await _cashOuts.GetHeldAsync()).Count + (await _refunds.GetHeldAsync()).Count;
         return View((await _adminService.GetAllBookingsAsync()).Take(8).ToList());
     }
 
@@ -41,8 +44,15 @@ public class AdminController : ParentController
         return View(model);
     }
 
+    [HttpGet("review")]
+    public async Task<IActionResult> Review()
+    {
+        ViewBag.Refunds = await _refunds.GetHeldAsync();
+        return View(await _cashOuts.GetHeldAsync());
+    }
+
     [HttpGet("cashouts")]
-    public async Task<IActionResult> CashOuts() => View(await _cashOuts.GetHeldAsync());
+    public IActionResult CashOuts() => RedirectToAction("Review");
 
     [HttpPost("cashouts/{id:int}/{outcome}")]
     public async Task<IActionResult> SettleCashOut(int id, string outcome)
@@ -55,11 +65,29 @@ public class AdminController : ParentController
             "close" => _cashOuts.CloseAsync(id, admin),
             _ => null
         };
-        if (settled is null) return NotFound();
+        return await SettledAsync(settled);
+    }
 
-        var result = await settled;
+    [HttpPost("refunds/{id:int}/{outcome}")]
+    public async Task<IActionResult> SettleRefund(int id, string outcome)
+    {
+        var admin = UserId!.Value;
+        return await SettledAsync(outcome switch
+        {
+            "send" => _refunds.SendAsync(id, admin),
+            "confirm" => _refunds.ConfirmAsync(id, admin),
+            "close" => _refunds.CloseAsync(id, admin),
+            _ => null
+        });
+    }
+
+    private async Task<IActionResult> SettledAsync(Task<ServiceResult>? settling)
+    {
+        if (settling is null) return NotFound();
+
+        var result = await settling;
         TempData[result.Success ? "Success" : "Error"] = result.Message;
-        return RedirectToAction("CashOuts");
+        return RedirectToAction("Review");
     }
 
     [HttpGet("trips")]

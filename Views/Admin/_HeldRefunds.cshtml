@@ -1,0 +1,71 @@
+@using Tripfinity.Services
+@model List<Transaction>
+@if (Model.Count == 0)
+{
+    <div class="empty"><p class="muted">No refunds to review.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Reference</th><th>Wallet owner</th><th>When</th><th>What happened</th><th class="right">Amount</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td class="num">@r.TransactionId</td>
+                    <td>@r.User?.FirstName @r.User?.LastName<br /><span class="muted small">@r.User?.Role</span></td>
+                    <td class="nowrap">@r.CreatedAt.ToString("d MMM, HH:mm")</td>
+                    <td>@What(r)<br /><span class="muted small">@r.Description</span></td>
+                    <td class="right num">@r.Amount.Naira()</td>
+                    <td class="right"><button type="button" class="btn btn-quiet" data-open="#refund@(r.TransactionId)" aria-label="Settle reference @r.TransactionId">Settle</button></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @foreach (var r in Model)
+    {
+        var url = $"/admin/refunds/{r.TransactionId}";
+        <dialog id="refund@(r.TransactionId)" aria-labelledby="refundTitle@(r.TransactionId)">
+            <form method="post" action="@url/confirm" asp-antiforgery="true">
+                <h2 id="refundTitle@(r.TransactionId)">Settle reference @r.TransactionId</h2>
+                <dl class="kv">
+                    <div><dt>Wallet owner</dt><dd>@r.User?.Email</dd></div>
+                    <div><dt>Amount</dt><dd>@r.Amount.Naira()</dd></div>
+                    <div><dt>Trace ID</dt><dd>@r.InternalReference</dd></div>
+                    @if (!string.IsNullOrEmpty(r.ExternalReference))
+                    {
+                        <div><dt>Wallet transaction ID</dt><dd>@r.ExternalReference</dd></div>
+                    }
+                </dl>
+                <p>@What(r). Check this wallet's history first.</p>
+                @if (r.Type == PaymentService.RefundType)
+                {
+                    <button type="submit" class="btn btn-block">The refund arrived</button>
+                    <button type="submit" class="btn btn-danger btn-block" formaction="@url/send">It did not arrive: refund @r.Amount.Naira()</button>
+                }
+                else if (r.Type == PaymentService.ReversalType)
+                {
+                    <button type="submit" class="btn btn-block">It was already taken back</button>
+                    <button type="submit" class="btn btn-danger btn-block" formaction="@url/send">It was not: take back @r.Amount.Naira()</button>
+                    <button type="submit" class="btn btn-quiet btn-block" formaction="@url/close">Write it off</button>
+                }
+                else
+                {
+                    <button type="submit" class="btn btn-block" formaction="@url/close">The wallet was not charged</button>
+                    <button type="submit" class="btn btn-danger btn-block" formaction="@url/send">It was charged: refund @r.Amount.Naira()</button>
+                }
+                <button type="button" class="btn btn-quiet btn-block" data-close>Decide later</button>
+            </form>
+        </dialog>
+    }
+}
+@functions {
+    static string What(Transaction r) => r.Type switch
+    {
+        PaymentService.RefundType => "Refund to the passenger not confirmed",
+        PaymentService.ReversalType => "Share of a cancelled booking not taken back",
+        _ => "Payment not confirmed, and no ticket was issued"
+    };
+}

@@ -4,6 +4,7 @@ using Tripfinity.Models.Data;
 using Tripfinity.Models.Data.Requests;
 using Tripfinity.Models.Data.Response;
 using Tripfinity.Models.Tables;
+using Tripfinity.Utilities;
 
 namespace Tripfinity.Services;
 
@@ -16,10 +17,11 @@ public class PaymentService(
     IWalletService wallets,
     IMarshalService marshals,
     IAdminService admins,
-    ILogger<PaymentService> logger) : IPaymentService
+    ILogger<PaymentService> logger) : IPaymentService, IHeldRefundService
 {
     // Transaction.Type holds at most 12 characters.
     public const string RefundType = "TripRefund", ReversalType = "TripReversal", PaymentType = "TripPayment";
+    private static readonly string[] HeldTypes = [RefundType, ReversalType, PaymentType];
 
     private enum Outcome { Done, Refused, Unknown }
     private sealed record Step(string Type, string? WalletId, decimal Amount, string Description);
@@ -129,6 +131,85 @@ public class PaymentService(
             ErrorMessage = paid == Outcome.Done ? null
                 : $"Your refund of ₦{refund:N2} is not confirmed yet. Quote reference {passengerRecord.TransactionId} if it does not arrive."
         };
+    }
+
+    public Task<List<Transaction>> GetHeldAsync() => db.ListHeldAsync(HeldTypes);
+
+    public Task<ServiceResult> SendAsync(int id, int adminId) => SettleAsync(id, adminId, async held =>
+    {
+        var walletId = held.User?.UserWalletId;
+        if (string.IsNullOrEmpty(walletId)) return null;
+
+        // A failed booking keeps the ID of the passenger's payment, which can be reversed directly.
+        if (held.Type == RefundType && !string.IsNullOrEmpty(held.ExternalReference))
+        {
+            if (!await ReverseAsync(walletId, held.ExternalReference, held.Description.Split(": ")[0]))
+                return await StillHeldAsync(held, adminId, "The wallet service did not confirm the refund. Check the wallet before trying again.");
+        }
+        else
+        {
+            // The original trace ID goes along, so the partner can recognise a repeat.
+            var toWallet = held.Type != ReversalType;
+            var step = new Step(toWallet ? RefundType : ReversalType, walletId, held.Amount, held.Description.Split(": ")[0]);
+            var (outcome, message) = await RunAsync(step, held);
+            if (outcome != Outcome.Done)
+                return await StillHeldAsync(held, adminId, outcome == Outcome.Refused
+                    ? $"The wallet service refused it: {message ?? "no reason given"}"
+                    : "The wallet service did not confirm it. Check the wallet before trying again.");
+        }
+
+        var status = held.Type == PaymentType ? CashOutService.Reversed : CashOutService.Completed;
+        await NoteAsync(held, status, $"sent by admin #{adminId}");
+        return ServiceResult.Ok(held.Type == ReversalType
+            ? $"Reference {id}: ₦{held.Amount:N2} taken back."
+            : $"Reference {id}: ₦{held.Amount:N2} refunded.");
+    });
+
+    public Task<ServiceResult> ConfirmAsync(int id, int adminId) => SettleAsync(id, adminId, async held =>
+    {
+        // An unconfirmed payment has no booking behind it, so it can never count as completed.
+        if (held.Type == PaymentType) return null;
+        await NoteAsync(held, CashOutService.Completed, $"confirmed by admin #{adminId}");
+        return ServiceResult.Ok($"Reference {id} marked as done. No money was moved.");
+    });
+
+    public Task<ServiceResult> CloseAsync(int id, int adminId) => SettleAsync(id, adminId, async held =>
+    {
+        // A passenger's refund is either paid or still owed.
+        if (held.Type == RefundType) return null;
+        await NoteAsync(held, CashOutService.Failed, $"closed by admin #{adminId}");
+        return ServiceResult.Ok($"Reference {id} closed. No money was moved.");
+    });
+
+    /// <summary><paramref name="act"/> returns null when it does not apply to this kind of transaction.</summary>
+    private async Task<ServiceResult> SettleAsync(int id, int adminId, Func<Transaction, Task<ServiceResult?>> act)
+    {
+        if (await db.ClaimHeldAsync(id, HeldTypes) is not { } held)
+            return ServiceResult.Fail($"Reference {id} is not waiting for review. Someone may have settled it already.");
+
+        var result = await act(held);
+        if (result is null)
+        {
+            await SetStatusAsync(held, CashOutService.Review, held.ExternalReference);
+            return ServiceResult.Fail($"That is not possible for reference {id}.");
+        }
+
+        logger.LogInformation("Admin {AdminId} settled transaction {TransactionId}: {Outcome}", adminId, id, result.Message);
+        return result;
+    }
+
+    private async Task<ServiceResult> StillHeldAsync(Transaction held, int adminId, string message)
+    {
+        await NoteAsync(held, CashOutService.Review, $"attempt by admin #{adminId} did not go through");
+        return ServiceResult.Fail($"Reference {held.TransactionId} is still open. {message}");
+    }
+
+    private Task NoteAsync(Transaction held, string status, string note)
+    {
+        DateTime? finished = status == CashOutService.Review ? null : DateTime.Now;
+        var description = held.WithNote(note);
+        return db.Transactions.Where(t => t.TransactionId == held.TransactionId).ExecuteUpdateAsync(set => set
+            .SetProperty(t => t.Status, status).SetProperty(t => t.CompletedAt, finished).SetProperty(t => t.Description, description));
     }
 
     /// <summary>The split failed after the passenger paid: give everything back, and say so only if it is true.</summary>

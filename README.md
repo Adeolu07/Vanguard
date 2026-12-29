@@ -19,6 +19,6 @@ Book a bus, train or taxi, pay from one wallet and board with a QR code.
 ## Admins
 
 - See bookings, trips and commission in one place
-- Review cash-outs that need a second look
+- Review cash-outs and refunds that need a second look
 
 stay blessed ???????

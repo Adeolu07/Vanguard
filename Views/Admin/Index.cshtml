@@ -7,7 +7,7 @@
 <div class="page-head"><h1>Overview</h1></div>
 @if (ViewBag.Held > 0)
 {
-    <div class="flash flash-error">@(ViewBag.Held == 1 ? "1 cash-out needs" : $"{ViewBag.Held} cash-outs need") your review. <a href="/admin/cashouts">Review now</a></div>
+    <div class="flash flash-error">@(ViewBag.Held == 1 ? "1 payment needs" : $"{ViewBag.Held} payments need") your review. <a href="/admin/review">Review now</a></div>
 }
 <div class="stats">
     <div><b>@revenue.Naira()</b>Confirmed booking value</div>

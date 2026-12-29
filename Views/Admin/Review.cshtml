@@ -1,17 +1,19 @@
 @model List<Transaction>
 @{
-    ViewData["Title"] = "Cash-outs";
-    ViewData["Nav"] = "Cash-outs";
+    ViewData["Title"] = "To review";
+    ViewData["Nav"] = "To review";
+    var refunds = (List<Transaction>)ViewBag.Refunds;
 }
 <div class="page-head">
     <div>
-        <h1>Cash-outs to review</h1>
+        <h1>To review</h1>
         <p class="muted">We could not tell whether these went through. Check with the partner before you settle one.</p>
     </div>
 </div>
+<h2>Cash-outs</h2>
 @if (Model.Count == 0)
 {
-    <div class="empty"><p class="muted">Nothing to review.</p></div>
+    <div class="empty"><p class="muted">No cash-outs to review.</p></div>
 }
 else
 {
@@ -63,6 +65,8 @@ else
         </dialog>
     }
 }
+<h2>Refunds</h2>
+<partial name="_HeldRefunds" model="refunds" />
 @functions {
     static string Why(Transaction c)
     {

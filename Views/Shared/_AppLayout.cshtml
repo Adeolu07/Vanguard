@@ -5,7 +5,7 @@
     var active = ViewData["Nav"] as string;
     (string Label, string Url, string Icon)[] nav = role switch
     {
-        "Admin" => [("Overview", "/admin", "home"), ("Trips", "/admin/trips", "bus"), ("Bookings", "/admin/bookings", "ticket"), ("Cash-outs", "/admin/cashouts", "bank"), ("Wallet", "/admin/wallet", "wallet")],
+        "Admin" => [("Overview", "/admin", "home"), ("Trips", "/admin/trips", "bus"), ("Bookings", "/admin/bookings", "ticket"), ("To review", "/admin/review", "bank"), ("Wallet", "/admin/wallet", "wallet")],
         "Marshal" => [("Dashboard", "/marshal", "home"), ("My trips", "/marshal/trips", "bus"), ("Scan ticket", "/marshal/scan", "scan"), ("Wallet", "/marshal/wallet", "wallet")],
         _ => [("Dashboard", "/Home/Dashboard", "home"), ("My tickets", "/Ticket", "ticket"), ("Wallet", "/Home/Wallet", "wallet")]
     };

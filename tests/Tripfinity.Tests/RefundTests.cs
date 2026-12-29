@@ -17,6 +17,7 @@ public class RefundTests : IDisposable
     private readonly Wallet _wallet = new();
     private readonly BookingService _bookings;
     private readonly TripService _trips;
+    private readonly IHeldRefundService _held;
     private User _rider = null!, _marshal = null!;
     private BusTrip _trip = null!;
 
@@ -25,6 +26,7 @@ public class RefundTests : IDisposable
         var payments = new PaymentService(_db.Context, _wallet,
             new MarshalService(_db.Context, _wallet, new PayoutAccountVerifier(new FakeCipService(), NullLogger<PayoutAccountVerifier>.Instance)),
             new AdminService(_db.Context, _wallet), NullLogger<PaymentService>.Instance);
+        _held = payments;
         _bookings = new BookingService(_db.Context, new TicketService(_db.Context, NullLogger<TicketService>.Instance,
             TestDataProtection.CreatePayload(), TestDataProtection.Configuration()), payments, NullLogger<BookingService>.Instance);
         _trips = new TripService(_db.Context, _bookings, NullLogger<TripService>.Instance);
@@ -204,6 +206,125 @@ public class RefundTests : IDisposable
         Assert.False((await _bookings.BookAsync("bus", _trip.Id, 2, _rider.Id)).Success);
         Assert.Equal((PaymentService.PaymentType, CashOutService.Review), (await RecordsAsync()).Select(r => (r.Type, r.Status)).Single());
         Assert.Equal(0, await _db.Context.Tickets.CountAsync());
+    }
+
+    private async Task<int> HeldIdAsync(string type) => Assert.Single(await _held.GetHeldAsync(), t => t.Type == type).TransactionId;
+    private Task<Transaction> RecordAsync(int id) => _db.Context.Transactions.AsNoTracking().SingleAsync(t => t.TransactionId == id);
+
+    private async Task<int> HoldRefundAsync()
+    {
+        var booking = await BookAsync();
+        _wallet.Script("credit:rider", "99");
+        await _bookings.CancelBookingAsync(booking, _rider.Id, "x");
+        return await HeldIdAsync(PaymentService.RefundType);
+    }
+
+    [Fact]
+    public async Task Admin_can_send_a_refund_that_never_arrived_exactly_once()
+    {
+        var id = await HoldRefundAsync();
+        ServiceResult? second = null;
+        _wallet.During = async () => second = await _held.SendAsync(id, 8);
+
+        Assert.True((await _held.SendAsync(id, 7)).Success);
+        Assert.False(second!.Success);
+        Assert.False((await _held.SendAsync(id, 7)).Success);
+        AssertWallets(-200m, 0m, 200m);
+        var record = await RecordAsync(id);
+        Assert.Equal(CashOutService.Completed, record.Status);
+        Assert.EndsWith(": sent by admin #7", record.Description);
+        Assert.Empty(await _held.GetHeldAsync());
+    }
+
+    [Fact]
+    public async Task Admin_can_confirm_a_refund_that_arrived_but_never_write_one_off()
+    {
+        var id = await HoldRefundAsync();
+
+        Assert.False((await _held.CloseAsync(id, 7)).Success);
+        Assert.Single(await _held.GetHeldAsync());
+        Assert.True((await _held.ConfirmAsync(id, 7)).Success);
+        Assert.Equal(1, _wallet.Count("credit:rider"));
+        Assert.Equal(CashOutService.Completed, (await RecordAsync(id)).Status);
+    }
+
+    [Theory]
+    [InlineData("51", "refused it: message")]
+    [InlineData("99", "did not confirm")]
+    [InlineData("throw", "not responding")]
+    public async Task A_refund_that_fails_again_stays_on_the_list(string code, string message)
+    {
+        var id = await HoldRefundAsync();
+        _wallet.Script("credit:rider", code);
+
+        var result = await _held.SendAsync(id, 7);
+
+        Assert.False(result.Success);
+        Assert.Contains(message, result.Message);
+        Assert.Contains("attempt by admin #7", Assert.Single(await _held.GetHeldAsync()).Description);
+    }
+
+    [Theory]
+    [InlineData(true, 0, CashOutService.Completed)]
+    [InlineData(false, 800, CashOutService.Failed)]
+    public async Task Admin_can_take_back_or_write_off_a_marshals_share(bool send, int marshal, string status)
+    {
+        var booking = await BookAsync();
+        _wallet.Script("debit:marshal", "51");
+        await _bookings.CancelBookingAsync(booking, _rider.Id, "x");
+        var id = await HeldIdAsync(PaymentService.ReversalType);
+
+        Assert.True((send ? await _held.SendAsync(id, 7) : await _held.CloseAsync(id, 7)).Success);
+        AssertWallets(-200m, marshal, 200m);
+        Assert.Equal(status, (await RecordAsync(id)).Status);
+    }
+
+    [Theory]
+    [InlineData("00", 0, 0)]
+    [InlineData("99", -1000, 1)]
+    public async Task A_failed_booking_is_refunded_by_reversing_its_own_payment(string code, int rider, int left)
+    {
+        await SeedAsync();
+        _wallet.Script("credit:admin", "51");
+        _wallet.Script("refund:rider", "99", code);
+        await _bookings.BookAsync("bus", _trip.Id, 2, _rider.Id);
+        var id = await HeldIdAsync(PaymentService.RefundType);
+
+        Assert.Equal(left == 0, (await _held.SendAsync(id, 7)).Success);
+        Assert.Equal(rider, _wallet.Moved("rider"));
+        Assert.Equal((2, 0), (_wallet.Count("refund:rider"), _wallet.Count("credit:rider")));
+        Assert.Equal(left, (await _held.GetHeldAsync()).Count);
+        Assert.Equal("debit:rider:1", (await RecordAsync(id)).ExternalReference);
+    }
+
+    [Theory]
+    [InlineData(true, 1000, CashOutService.Reversed)]
+    [InlineData(false, 0, CashOutService.Failed)]
+    public async Task An_unconfirmed_payment_can_be_refunded_or_closed_but_not_confirmed(bool charged, int credited, string status)
+    {
+        await SeedAsync();
+        _wallet.Script("debit:rider", "99");
+        await _bookings.BookAsync("bus", _trip.Id, 2, _rider.Id);
+        var id = await HeldIdAsync(PaymentService.PaymentType);
+
+        Assert.False((await _held.ConfirmAsync(id, 7)).Success);
+        Assert.True((charged ? await _held.SendAsync(id, 7) : await _held.CloseAsync(id, 7)).Success);
+        Assert.Equal(credited, _wallet.Moved("rider"));
+        Assert.Equal(status, (await RecordAsync(id)).Status);
+    }
+
+    [Fact]
+    public async Task Refunds_still_in_progress_are_not_listed_until_abandoned()
+    {
+        var id = await HoldRefundAsync();
+        async Task AgeAsync(int minutes) => await _db.Context.Transactions.Where(t => t.TransactionId == id).ExecuteUpdateAsync(set => set
+            .SetProperty(t => t.Status, CashOutService.Pending).SetProperty(t => t.CreatedAt, DateTime.Now.AddMinutes(-minutes)));
+
+        await AgeAsync(5);
+        Assert.Empty(await _held.GetHeldAsync());
+        Assert.False((await _held.SendAsync(id, 7)).Success);
+        await AgeAsync(11);
+        Assert.Single(await _held.GetHeldAsync());
     }
 
     private sealed class Wallet : IWalletService

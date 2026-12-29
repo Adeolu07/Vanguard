@@ -6,6 +6,7 @@ using Tripfinity.Models.Data;
 using Tripfinity.Models.Data.Requests;
 using Tripfinity.Models.Data.Response;
 using Tripfinity.Models.Tables;
+using Tripfinity.Utilities;
 
 namespace Tripfinity.Services;
 
@@ -23,8 +24,6 @@ public class CashOutService(
     public const string TransactionType = "CashOut";
     public const string Pending = "Pending", Completed = "Completed", Failed = "Failed", Reversed = "Reversed", Review = "Review", Settling = "Settling";
 
-    // Longer than every partner timeout in one attempt added together.
-    private static readonly TimeSpan InFlightWindow = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan RepeatWindow = TimeSpan.FromMinutes(1);
 
     // FastChannel answers that mean "no money was sent". Anything else, including 09 (pending), is not proof.
@@ -80,7 +79,7 @@ public class CashOutService(
             await using var scope = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
             var now = DateTime.Now;
-            var inFlightSince = now - InFlightWindow;
+            var inFlightSince = now - HeldTransactions.InFlightWindow;
             var repeatSince = now - RepeatWindow;
             var clash = await db.Transactions.AnyAsync(t => t.UserId == marshalId && t.Type == TransactionType
                 && ((t.Status == Pending && t.CreatedAt > inFlightSince)
@@ -214,8 +213,7 @@ public class CashOutService(
         }
     }
 
-    public Task<List<Transaction>> GetHeldAsync() =>
-        Held().AsNoTracking().Include(t => t.User).OrderBy(t => t.CreatedAt).ToListAsync();
+    public Task<List<Transaction>> GetHeldAsync() => db.ListHeldAsync(TransactionType);
 
     public Task<ServiceResult> ConfirmPaidAsync(int cashOutId, int adminId) =>
         SettleAsync(cashOutId, adminId, async cashOut =>
@@ -251,36 +249,21 @@ public class CashOutService(
             return ServiceResult.Ok($"Cash out {cashOutId} closed. No money was moved.");
         });
 
-    /// <summary>
-    /// Takes the cash-out out of the queue in one conditional update before acting, so two admins (or a
-    /// double click) cannot both refund it. <paramref name="act"/> returns null when it does not apply.
-    /// </summary>
+    /// <summary><paramref name="act"/> returns null when it does not apply to this cash-out.</summary>
     private async Task<ServiceResult> SettleAsync(int cashOutId, int adminId, Func<Transaction, Task<ServiceResult?>> act)
     {
-        var cashOut = await Held().AsNoTracking().Include(t => t.User).FirstOrDefaultAsync(t => t.TransactionId == cashOutId);
-        var claimed = cashOut is null ? 0 : await Held().Where(t => t.TransactionId == cashOutId)
-            .ExecuteUpdateAsync(set => set.SetProperty(t => t.Status, Settling).SetProperty(t => t.CompletedAt, DateTime.Now));
-        if (claimed == 0) return ServiceResult.Fail($"Cash out {cashOutId} is not waiting for review. Someone may have settled it already.");
+        if (await db.ClaimHeldAsync(cashOutId, TransactionType) is not { } cashOut)
+            return ServiceResult.Fail($"Cash out {cashOutId} is not waiting for review. Someone may have settled it already.");
 
-        var result = await act(cashOut!);
+        var result = await act(cashOut);
         if (result is null)
         {
-            await SetStatusAsync(cashOut!, Review);
+            await SetStatusAsync(cashOut, Review);
             return ServiceResult.Fail("That is not possible for this cash out, because its wallet debit was never confirmed.");
         }
 
         logger.LogInformation("Admin {AdminId} settled cash out {CashOutId}: {Outcome}", adminId, cashOutId, result.Message);
         return result;
-    }
-
-    // Also picks up attempts the app abandoned midway, once no request can still be working on them.
-    private IQueryable<Transaction> Held()
-    {
-        var abandoned = DateTime.Now - InFlightWindow;
-        return db.Transactions.Where(t => t.Type == TransactionType
-            && (t.Status == Review
-                || (t.Status == Pending && t.CreatedAt < abandoned)
-                || (t.Status == Settling && t.CompletedAt < abandoned)));
     }
 
     private async Task HoldAsync(Transaction cashOut, string why)
@@ -294,7 +277,7 @@ public class CashOutService(
     private Task SetStatusAsync(Transaction cashOut, string status, string? note = null)
     {
         DateTime? finished = status == Review ? null : DateTime.Now;
-        var description = note is null ? cashOut.Description : $"{cashOut.Description.Split(": ")[0]}: {note}";
+        var description = note is null ? cashOut.Description : cashOut.WithNote(note);
         return db.Transactions.Where(t => t.TransactionId == cashOut.TransactionId)
             .ExecuteUpdateAsync(set => set.SetProperty(t => t.Status, status).SetProperty(t => t.CompletedAt, finished)
                 .SetProperty(t => t.Description, description));
