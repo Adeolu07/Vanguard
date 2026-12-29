@@ -124,30 +124,40 @@ internal sealed class StubWalletService : IWalletService
     public Task<MarshalWalletViewModel> BuildWalletInfoAsync(string walletId, int page) => throw new NotSupportedException();
 }
 
-internal sealed class FakeEmailService : IEmailService
+internal sealed class FakeNotifier : IAccountNotifier
 {
-    public List<(string Email, string Link)> ConfirmationEmails { get; } = new();
-    public List<(string Email, string Link)> ResetEmails { get; } = new();
+    public List<User> Confirmations { get; } = [];
+    public List<User> Resets { get; } = [];
 
-    public Task SendConfirmationEmailAsync(string email, string confirmationLink)
+    public Task SendConfirmationAsync(User user)
     {
-        ConfirmationEmails.Add((email, confirmationLink));
+        Confirmations.Add(user);
         return Task.CompletedTask;
     }
 
-    public Task SendPasswordResetEmailAsync(string email, string resetLink)
+    public Task SendPasswordResetAsync(User user)
     {
-        ResetEmails.Add((email, resetLink));
+        Resets.Add(user);
         return Task.CompletedTask;
     }
-
-    public Task SendEmailAsync(string email, string subject, string htmlMessage) => Task.CompletedTask;
 }
 
-internal sealed class FakeCipService : ICipService
+/// <summary>Answers a name enquiry with the given account name, or a failure when none is set.</summary>
+internal sealed class FakeCipService(string? accountName = null) : ICipService
 {
     public Task<NameEnquiryWrapper> AccountEnquiry(string accountNumber, string bankCode) =>
-        Task.FromResult(new NameEnquiryWrapper { Status = false, Message = "Not used in tests" });
+        Task.FromResult(accountName is null
+            ? new NameEnquiryWrapper { Status = false, Message = "Not found" }
+            : new NameEnquiryWrapper
+            {
+                Status = true,
+                Data = new NameEnquiryResponse
+                {
+                    SessionId = "", EnquirerAccountNumber = "", DestinationInstitutionCode = bankCode,
+                    AccountNumber = accountNumber, AccountName = accountName, ResponseCode = "00",
+                    ResponseMessage = "ok", AccountType = ""
+                }
+            });
 }
 
 internal sealed class UnusedWalletService : IWalletService

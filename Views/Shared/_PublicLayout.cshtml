@@ -1,0 +1,26 @@
+@{
+    Layout = "_Base";
+    var signedIn = Context.Session.GetInt32("userId") is not null;
+}
+<div class="pub">
+    <header class="pub-head">
+        <a href="/" class="brand">Tripfinity</a>
+        <nav class="row" aria-label="Main">
+            @if (signedIn)
+            {
+                <a href="/" class="btn">My account</a>
+            }
+            else
+            {
+                <a href="/Auth/DecisionLogin" class="btn btn-quiet">Sign in</a>
+                <a href="/Auth/DecisionSignUp" class="btn">Create account</a>
+            }
+        </nav>
+    </header>
+    <main id="main">@RenderBody()</main>
+    <footer class="pub-foot">
+        <span>&copy; @DateTime.Now.Year Tripfinity</span>
+        <span class="row"><a href="/Home/Privacy">Privacy</a><a href="/Home/Terms">Terms</a></span>
+    </footer>
+</div>
+@section Scripts { @await RenderSectionAsync("Scripts", required: false) }

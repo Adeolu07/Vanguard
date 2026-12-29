@@ -1,0 +1,74 @@
+@model List<Transaction>
+@{
+    ViewData["Title"] = "Cash-outs";
+    ViewData["Nav"] = "Cash-outs";
+}
+<div class="page-head">
+    <div>
+        <h1>Cash-outs to review</h1>
+        <p class="muted">We could not tell whether these went through. Check with the partner before you settle one.</p>
+    </div>
+</div>
+@if (Model.Count == 0)
+{
+    <div class="empty"><p class="muted">Nothing to review.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Reference</th><th>Marshal</th><th>Requested</th><th>What happened</th><th class="right">Amount</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var c in Model)
+            {
+                <tr>
+                    <td class="num">@c.TransactionId</td>
+                    <td>@c.User?.FirstName @c.User?.LastName</td>
+                    <td class="nowrap">@c.CreatedAt.ToString("d MMM, HH:mm")</td>
+                    <td>@Why(c)</td>
+                    <td class="right num">@c.Amount.Naira()</td>
+                    <td class="right"><button type="button" class="btn btn-quiet" data-open="#settle@(c.TransactionId)" aria-label="Settle cash-out @c.TransactionId">Settle</button></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @foreach (var c in Model)
+    {
+        var debited = !string.IsNullOrEmpty(c.ExternalReference);
+        var url = $"/admin/cashouts/{c.TransactionId}";
+        <dialog id="settle@(c.TransactionId)" aria-labelledby="settleTitle@(c.TransactionId)">
+            <form method="post" action="@url/close" asp-antiforgery="true">
+                <h2 id="settleTitle@(c.TransactionId)">Settle cash-out @c.TransactionId</h2>
+                <dl class="kv">
+                    <div><dt>Marshal</dt><dd>@c.User?.Email</dd></div>
+                    <div><dt>Amount</dt><dd>@c.Amount.Naira()</dd></div>
+                    <div><dt>Bank narration</dt><dd>Marshal wallet cashout @c.TransactionId</dd></div>
+                    <div><dt>Wallet debit ID</dt><dd>@(debited ? c.ExternalReference : "Not confirmed")</dd></div>
+                </dl>
+                <p>@Why(c)</p>
+                @if (debited)
+                {
+                    <button type="submit" class="btn btn-block" formaction="@url/paid">The bank paid it</button>
+                    <button type="submit" class="btn btn-danger btn-block" formaction="@url/refund">The bank did not pay: refund @c.Amount.Naira()</button>
+                    <button type="submit" class="btn btn-quiet btn-block">Already refunded: close it</button>
+                }
+                else
+                {
+                    <p class="muted">Nothing was sent to the bank. If the wallet was debited, refund it with the partner first.</p>
+                    <button type="submit" class="btn btn-block">Close it</button>
+                }
+                <button type="button" class="btn btn-quiet btn-block" data-close>Decide later</button>
+            </form>
+        </dialog>
+    }
+}
+@functions {
+    static string Why(Transaction c)
+    {
+        var parts = c.Description.Split(": ", 2);
+        if (parts.Length == 2) return char.ToUpper(parts[1][0]) + parts[1][1..];
+        if (string.IsNullOrEmpty(c.ExternalReference)) return "Wallet debit not confirmed";
+        return c.Status == "Review" ? "Bank transfer not confirmed" : "The app stopped before this finished";
+    }
+}

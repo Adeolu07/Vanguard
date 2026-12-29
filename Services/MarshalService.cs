@@ -2,6 +2,7 @@ using Tripfinity.Interfaces;
 using Tripfinity.Models.Data;
 using Tripfinity.Models.Data.Requests;
 using Tripfinity.Models.Data.Response;
+using Tripfinity.Models.Enums;
 using Tripfinity.Models.Tables;
 using Tripfinity.Models.ViewModels;
 using Tripfinity.Utilities;
@@ -13,13 +14,13 @@ public class MarshalService : IMarshalService
 {
     private readonly AppDbContext _context;
     private readonly IWalletService _walletService;
-    private readonly ICipService _cipService;
+    private readonly IPayoutAccountVerifier _payouts;
 
-    public MarshalService(AppDbContext context, IWalletService walletService, ICipService cipService)
+    public MarshalService(AppDbContext context, IWalletService walletService, IPayoutAccountVerifier payouts)
     {
      _context = context;
      _walletService = walletService;
-     _cipService = cipService;
+     _payouts = payouts;
     }
         
 
@@ -29,7 +30,7 @@ public class MarshalService : IMarshalService
         return user is { Role: "Marshal" } ? user : null;
     }
 
-    public async Task<object?> GetMarshalTripsAsync(int marshalId, string vehicleType)
+    public async Task<IEnumerable<ITrip>?> GetMarshalTripsAsync(int marshalId, string vehicleType)
     {
         return vehicleType switch
         {
@@ -102,6 +103,18 @@ public class MarshalService : IMarshalService
         };
     }
 
+    public async Task<(int Trips, int Scanned, int Pending)> GetTicketStatsAsync(int marshalId, string vehicleId)
+    {
+        var trips = await _context.BusTrips.CountAsync(t => t.MarshalId == marshalId)
+                    + await _context.RailwayTrips.CountAsync(t => t.MarshalId == marshalId)
+                    + await _context.TaxiTrips.CountAsync(t => t.MarshalId == marshalId);
+        var tickets = _context.Tickets.Where(t => t.VehicleId == vehicleId);
+
+        return (trips,
+            await tickets.CountAsync(t => t.Status == TicketStatus.Validated),
+            await tickets.CountAsync(t => t.Status == TicketStatus.Issued));
+    }
+
     public async Task<MarshalBankAccount?> GetBankAccountAsync(int userId) =>
         await _context.MarshalBankAccounts.FindAsync(userId);
 
@@ -110,22 +123,11 @@ public class MarshalService : IMarshalService
         var marshal = await GetMarshalAsync(userId);
         if (marshal == null) return ServiceResult.Fail("Marshal not found.");
 
-        if (string.IsNullOrWhiteSpace(accountNumber) || accountNumber.Length != 10 || !accountNumber.All(char.IsDigit))
-            return ServiceResult.Fail("Enter a valid 10-digit account number.");
+        accountNumber = accountNumber?.Trim() ?? "";
+        var check = await _payouts.VerifyAsync(accountNumber, bankCode ?? "", marshal.FirstName, marshal.LastName);
+        if (!check.Success) return check;
 
-        var bank = Banks.All.FirstOrDefault(b => b.Code == bankCode);
-        if (bank == null) return ServiceResult.Fail("Select a valid bank.");
-        
-        var expectedName = $"{marshal.FirstName} {marshal.LastName}".Trim();
-
-        // Payout account is the marshal's own account — use their legal name
-        var enquiry = await _cipService.AccountEnquiry(accountNumber, bankCode);
-        if (enquiry?.Data == null || enquiry.Data.ResponseCode != "00")
-            return ServiceResult.Fail(enquiry?.Message ?? "Name enquiry failed. Please try again.");
-
-        if (!NamesMatch(expectedName, enquiry.Data.AccountName))
-            return ServiceResult.Fail("The account name does not match your registered name.");
-        
+        var bankName = Banks.GetBankName(bankCode)!;
         var existing = await _context.MarshalBankAccounts.FindAsync(userId);
         if (existing == null)
         {
@@ -133,142 +135,65 @@ public class MarshalService : IMarshalService
             {
                 MarshalId = userId,
                 AccountNumber = accountNumber,
-                BankCode = bankCode,
-                BankName = bank.Name,
-                AccountName = enquiry.Data.AccountName
+                BankCode = bankCode!,
+                BankName = bankName,
+                AccountName = check.Message,
+                FirstName = marshal.FirstName,
+                LastName = marshal.LastName,
+                CreatedAt = DateTime.UtcNow
             });
         }
         else
         {
             existing.AccountNumber = accountNumber;
-            existing.BankCode = bankCode;
-            existing.BankName = bank.Name;
-            existing.AccountName = enquiry.Data.AccountName;
+            existing.BankCode = bankCode!;
+            existing.BankName = bankName;
+            existing.AccountName = check.Message;
         }
 
         await _context.SaveChangesAsync();
         return ServiceResult.Ok("Bank account verified and saved.");
     }
 
-    public async Task<ServiceResult> CashOutAsync(int userId, decimal amount)
-    {
-        var marshal = await GetMarshalAsync(userId);
-        if (marshal == null || string.IsNullOrEmpty(marshal.UserWalletId))
-            return ServiceResult.Fail("Wallet not available.");
-
-        var bank = await _context.MarshalBankAccounts.FindAsync(userId);
-        if (bank == null)
-            return ServiceResult.Fail("No bank account linked. Add one from your profile.");
-
-        if (amount <= 0)
-            return ServiceResult.Fail("Enter a valid amount.");
-
-        var debit = await _walletService.DebitWalletAsync(new DebitWalletRequest
-        {
-            Amount = amount,
-            CustomerId = marshal.UserWalletId,
-            Description = $"Cash out to {bank.AccountNumber} ({bank.BankName})",
-            TraceId = Guid.NewGuid().ToString("N")
-        });
-
-        if (debit.ResponseHeader.ResponseCode != "00")
-            return ServiceResult.Fail(debit.ResponseHeader.ResponseMessage ?? "Cash out failed.");
-
-        return ServiceResult.Ok("Cash out initiated.");
-    }
-
     public async Task<TripDetailViewModel?> GetTripDetailAsync(int tripId, int marshalId, string vehicleType)
     {
-        object? trip;
-        IEnumerable<Booking> bookings;
+        if (!Enum.TryParse<TransportType>(vehicleType, true, out var type)) return null;
 
-        switch (vehicleType.ToLower())
+        ITrip? trip = type switch
         {
-            case "bus":
-                trip = await _context.BusTrips.FirstOrDefaultAsync(t => t.Id == tripId && t.MarshalId == marshalId);
-                if (trip == null) return null;
-                bookings = await _context.Bookings
-                    .Include(b => b.User)
-                    .Include(b => b.BusTrip)
-                    .Where(b => b.BusTripId == tripId)
-                    .ToListAsync();
-                break;
-            case "railway":
-                trip = await _context.RailwayTrips.FirstOrDefaultAsync(t => t.Id == tripId && t.MarshalId == marshalId);
-                if (trip == null) return null;
-                bookings = await _context.Bookings
-                    .Include(b => b.User)
-                    .Include(b => b.RailwayTrip)
-                    .Where(b => b.RailwayTripId == tripId)
-                    .ToListAsync();
-                break;
-            case "taxi":
-                trip = await _context.TaxiTrips.FirstOrDefaultAsync(t => t.Id == tripId && t.MarshalId == marshalId);
-                if (trip == null) return null;
-                bookings = await _context.Bookings
-                    .Include(b => b.User)
-                    .Include(b => b.TaxiTrip)
-                    .Where(b => b.TaxiTripId == tripId)
-                    .ToListAsync();
-                break;
-            default:
-                return null;
-        }
+            TransportType.Bus => await _context.BusTrips.FindAsync(tripId),
+            TransportType.Railway => await _context.RailwayTrips.FindAsync(tripId),
+            _ => await _context.TaxiTrips.FindAsync(tripId)
+        };
+        if (trip is null || trip.MarshalId != marshalId) return null;
+
+        var bookings = await _context.Bookings
+            .Include(b => b.User)
+            .Where(b => type == TransportType.Bus ? b.BusTripId == tripId
+                : type == TransportType.Railway ? b.RailwayTripId == tripId
+                : b.TaxiTripId == tripId)
+            .ToListAsync();
+
+        var bookingIds = bookings.Select(b => b.Id).ToList();
+        var tickets = await _context.Tickets
+            .Where(t => bookingIds.Contains(t.BookingId))
+            .ToDictionaryAsync(t => t.BookingId, t => t.Status.ToString());
 
         return new TripDetailViewModel
         {
             TripId = tripId,
-            TransportType = vehicleType,
-            Route = trip switch
-            {
-                BusTrip b => $"{b.From} → {b.Destination}",
-                RailwayTrip r => $"{r.From} → {r.Destination}",
-                TaxiTrip t => $"{t.PickupLocation} → {t.DropoffLocation}",
-                _ => ""
-            },
-            DepartureTime = trip switch
-            {
-                BusTrip b => b.DepartureTime,
-                RailwayTrip r => r.DepartureTime,
-                TaxiTrip t => t.PickupTime,
-                _ => DateTime.MinValue
-            },
-            Status = trip switch
-            {
-                BusTrip b => b.Status.ToString(),
-                RailwayTrip r => r.Status.ToString(),
-                TaxiTrip t => t.Status.ToString(),
-                _ => ""
-            },
+            TransportType = type.ToString(),
+            Route = $"{trip.Origin()} → {trip.Terminus()}",
+            DepartureTime = trip.LeavesAt(),
+            Status = trip.Status.ToString(),
             Passengers = bookings.Select(b => new TripPassenger
             {
                 PassengerName = b.User != null ? $"{b.User.FirstName} {b.User.LastName}" : "Unknown",
                 Seats = b.NumberOfSeats,
                 BookingStatus = b.Status.ToString(),
-                HasTicket = _context.Tickets.Any(t => t.BookingId == b.Id),
-                TicketStatus = _context.Tickets
-                    .Where(t => t.BookingId == b.Id)
-                    .Select(t => t.Status.ToString())
-                    .FirstOrDefault() ?? "None"
+                HasTicket = tickets.ContainsKey(b.Id),
+                TicketStatus = tickets.GetValueOrDefault(b.Id, "None")
             }).ToList()
         };
-    }
-    
-    private static string[] NameTokens(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return Array.Empty<string>();
-        var cleaned = new string(
-            name.ToUpperInvariant()
-                .Select(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c) ? c : ' ')
-                .ToArray());
-        return cleaned.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-    }
-
-    private static bool NamesMatch(string userName, string accountName)
-    {
-        var user = NameTokens(userName);
-        if (user.Length == 0) return false;
-        var account = NameTokens(accountName).ToHashSet(StringComparer.Ordinal);
-        return user.All(account.Contains);
     }
 }

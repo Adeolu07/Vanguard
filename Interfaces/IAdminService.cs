@@ -10,5 +10,6 @@ public interface IAdminService
     Task<bool> IsAdminAsync(int userId);
     Task<List<T>> GetAllTripsAsync<T>() where T : class, ITrip;
     Task<List<Booking>> GetAllBookingsAsync();
+    Task<(int Passengers, int Marshals, int ConfirmedBookings, decimal Revenue)> GetOverviewAsync();
 
 }

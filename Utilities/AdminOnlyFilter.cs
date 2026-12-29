@@ -25,7 +25,7 @@ public class AdminOnlyFilter : IAsyncActionFilter
         var isAdmin = await _adminService.IsAdminAsync(userId.Value);
         if (!isAdmin)
         {
-            context.Result = new ForbidResult();
+            context.Result = new RedirectToActionResult("Error", "Home", new { statusCode = 403 });
             return;
         }
 

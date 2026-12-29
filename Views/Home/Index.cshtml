@@ -1,150 +1,54 @@
-﻿@{
-    Layout = null;
-    ViewData["Title"] = "Welcome";
+@{
+    Layout = "_PublicLayout";
+    ViewData["Title"] = "Book buses, trains and taxis";
 }
-
-
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <title>@ViewData["Title"] - Tripfinity</title>
-    <link rel="stylesheet" href="~/css/landing.css"/>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-          rel="stylesheet">
-</head>
-<body>
-<header class="landing-header">
-    <a href="/" class="header-logo">Tripfinity</a>
-    <nav class="header-nav">
-        <a href="/Home/Privacy">Privacy</a>
-        <a href="/Home/Terms">Terms</a>
-        <a href="/Auth/DecisionSignUp" class="btn-header-signin">Get Started</a>
-    </nav>
-</header>
-<div class="landing-wrapper">
-    <section class="hero-section">
-        <div class="hero-content">
-            <h1>Smart Transport, Made Simple</h1>
-            <p>Experience a fluid journey from booking to boarding. Tripfinity centralizes your travel needs into a
-                single, intuitive ecosystem.</p>
-            <div class="decision-buttons">
-                <a href="/Auth/DecisionSignUp" class="btn-signup-hero">Create Account</a>
-                <a href="/Auth/DecisionLogin" class="btn-login-hero">Sign In</a>
+<section class="hero">
+    <div class="wrap">
+        <div>
+            <h1>One wallet for every trip</h1>
+            <p>Book a bus, train or taxi, pay from your Tripfinity wallet and board with a QR code.</p>
+            <div class="row">
+                <a href="/Auth/SignUp" class="btn btn-yellow">Create account</a>
+                <a href="/Auth/DecisionLogin" class="btn btn-quiet">Sign in</a>
             </div>
         </div>
-    </section>
-
-    <!-- Services Section -->
-    <section class="services-section">
-        <h2 class="section-title-centered">Our Services</h2>
-        <div class="services-grid">
-            <div class="service-card">
-                <div class="service-icon">🔒</div>
-                <h3>Secure Booking</h3>
-                <p>End-to-end encrypted transactions and seat reservations you can trust.</p>
+        <div class="stub" role="img" aria-label="Sample ticket from Lagos to Ibadan">
+            <div>
+                <span class="small muted">Sample ticket</span>
+                <div class="route">Lagos<i>→</i>Ibadan</div>
+                <div class="facts"><span>Bus</span><span>07:30</span><span>2 seats</span></div>
             </div>
-            <div class="service-card">
-                <div class="service-icon">💳</div>
-                <h3>Wallet Payments</h3>
-                <p>Instant top-ups and one-click payments for a frictionless checkout experience.</p>
-            </div>
-            <div class="service-card">
-                <div class="service-icon">🎫</div>
-                <h3>QR Tickets</h3>
-                <p>No paper, no lines. Just scan your digital ticket and go.</p>
-            </div>
+            <div><svg viewBox="0 0 21 21"><path d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3zM0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2zM9 0h2v3H9zM12 2h1v4h-1zM8 5h3v2H8zM0 9h3v2H0zM5 9h4v1H5zM10 8h2v4h-2zM14 9h3v2h-3zM19 8h2v4h-2zM3 12h4v1H3zM9 13h4v2H9zM15 13h2v3h-2zM18 14h3v2h-3zM8 17h3v1H8zM12 16h2v3h-2zM9 19h2v2H9zM15 18h3v3h-3zM19 18h2v1h-2z" fill-rule="evenodd" /></svg></div>
         </div>
-    </section>
-
-    <!-- Passenger Experience Section -->
-    <section class="experience-section">
-        <div class="experience-container">
-            <div class="experience-text">
-                <h2 class="gradient-heading">Passenger<br>Experience</h2>
-                <p class="section-desc">Empowering travelers with a seamless, digital-first experience. Manage every
-                    aspect of your journey from a single interface.</p>
-                <ul class="feature-bullets">
-                    <li>Secure booking and seat reservation</li>
-                    <li>Wallet-based fare payments</li>
-                    <li>QR code digital tickets</li>
-                    <li>Booking history and refund requests</li>
-                </ul>
-            </div>
-            <div class="preview-card-wrapper">
-                <div class="preview-card">
-                    <span class="preview-text">Passenger Interface Preview</span>
-                </div>
-            </div>
+    </div>
+</section>
+<section class="wrap">
+    <h2>From sign-up to seat</h2>
+    <ol class="steps">
+        <li><h3>Add money</h3><p>Transfer to your own wallet account number from any bank.</p></li>
+        <li><h3>Pick a trip</h3><p>See departure times, fares and how many seats are left.</p></li>
+        <li><h3>Board</h3><p>Show your QR ticket. The marshal scans it and you're on.</p></li>
+    </ol>
+</section>
+<section class="band">
+    <div class="wrap">
+        <div>
+            <h2>For passengers</h2>
+            <ul>
+                <li>Your seat is held as soon as you pay</li>
+                <li>80% back when you cancel more than 2 hours before departure</li>
+                <li>Every ticket and receipt in one place</li>
+            </ul>
+            <a href="/Auth/SignUp" class="btn">Create a passenger account</a>
         </div>
-    </section>
-
-    <!-- Marshal Operations Section -->
-    <section class="experience-section alt-bg">
-        <div class="experience-container reverse">
-            <div class="preview-card-wrapper">
-                <div class="preview-card">
-                    <span class="preview-text">Marshal Dashboard Preview</span>
-                </div>
-            </div>
-            <div class="experience-text">
-                <h2 class="solid-heading">Marshal Operations</h2>
-                <p class="section-desc">Advanced tools for transit personnel to maintain operational excellence and
-                    ensure passenger safety.</p>
-                <ul class="feature-bullets">
-                    <li>Trip schedule management</li>
-                    <li>Real-time seating oversight</li>
-                    <li>Cancellation and report generation</li>
-                    <li>Secure marshal authentication</li>
-                </ul>
-            </div>
+        <div>
+            <h2>For marshals</h2>
+            <ul>
+                <li>List trips and set your own fares</li>
+                <li>Check tickets and see who is on board</li>
+                <li>Receive 80% of each fare and cash out to your bank</li>
+            </ul>
+            <a href="/Auth/MarshalSignUp" class="btn btn-quiet">Register as a marshal</a>
         </div>
-    </section>
-
-    <!-- Our Mission Section -->
-    <section class="mission-section">
-        <h2 class="section-title-centered">Our Mission</h2>
-        <p class="mission-desc">
-            Tripfinity aims to eliminate the friction points of modern transit. We've built an ecosystem focused on
-            transparency, security, and ease of use. By integrating digital payments with real-time ticketing, we ensure
-            your journey is as smooth as your destination.
-        </p>
-        <div class="mission-stats-grid">
-            <div class="stat-item">
-                <span class="stat-val">100%</span>
-                <span class="stat-lbl">Digital</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-val">Instant</span>
-                <span class="stat-lbl">Booking</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-val">Secure</span>
-                <span class="stat-lbl">Vault</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-val">24/7</span>
-                <span class="stat-lbl">Support</span>
-            </div>
-        </div>
-    </section>
-
-    <!-- Footer Elements -->
-    <footer class="custom-footer">
-        <h3>Tripfinity</h3>
-        <p>&copy; 2026 Tripfinity Ecosystem. All rights reserved.</p>
-        <div class="footer-links">
-            <a href="/Home/Privacy">Privacy Policy</a>
-            <a href="/Home/Terms">Terms of Service</a>
-            <a href="#">Cookies</a>
-        </div>
-    </footer>
-</div>
-
-</body>
-
-
-</html>
+    </div>
+</section>

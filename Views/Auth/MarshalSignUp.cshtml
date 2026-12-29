@@ -1,148 +1,73 @@
-@model Tripfinity.Models.ViewModels.MarshalRegisterViewModel
-@using Tripfinity.Utilities
-
-@{
-    ViewData["Title"] = "Marshal Sign Up";
-    Layout = "_AuthLayout";
-    ViewData["HideNavbar"] = true;
-}
-
-@section Styles {
-    <link rel="stylesheet" href="~/css/marshal-signup.css" />
-}
-
-<!-- Top Header Navigation -->
-<header class="top-nav">
-    <div class="nav-brand">
-        <span class="logo-text">Tripfinity</span>
-    </div>
-    <div class="nav-actions">
-        <a asp-controller="Auth" asp-action="MarshalSignIn" class="btn-link">Sign In</a>
-    </div>
-</header>
-
-<!-- Main Workspace Body -->
-<div class="main-wrapper">
-    <main class="auth-card">
-        <!-- Left Side: Form Content -->
-        <section class="form-section">
-            <div class="form-header">
-                <h1 class="page-title">Sign up as Marshal</h1>
-                <p class="subtitle">Join our elite network of transit marshals. Verify your vehicle and start ensuring urban mobility today.</p>
-            </div>
-
-            @if (TempData["Success"] != null)
-            {
-                <div class="alert alert-success">? @TempData["Success"]</div>
-            }
-
-            @if (!ViewData.ModelState.IsValid && ViewData.ModelState.ErrorCount > 0)
-            {
-                <div class="validation-summary">
-                    @foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors))
-                    {
-                        <div>?? @error.ErrorMessage</div>
-                    }
-                </div>
-            }
-
-            <form asp-action="MarshalSignUp" method="post" class="signup-grid">
-                <div class="form-group">
-                    <label asp-for="FirstName">First Name</label>
-                    <input asp-for="FirstName" placeholder="e.g. Alexander" />
-                    <span asp-validation-for="FirstName" class="error"></span>
-                </div>
-
-                <div class="form-group">
-                    <label asp-for="LastName">Last Name</label>
-                    <input asp-for="LastName" placeholder="e.g. Sterling" />
-                    <span asp-validation-for="LastName" class="error"></span>
-                </div>
-
-                <div class="form-group">
-                    <label asp-for="Email">Email Address</label>
-                    <input asp-for="Email" type="email" placeholder="alex.s@tripfinity.com" />
-                    <span asp-validation-for="Email" class="error"></span>
-                </div>
-
-                <div class="form-group">
-                    <label asp-for="PhoneNumber">Phone Number</label>
-                    <input asp-for="PhoneNumber" type="tel" placeholder="+234 (0) 800 000 0000" />
-                    <span asp-validation-for="PhoneNumber" class="error"></span>
-                </div>
-
-                <div class="form-group">
-                    <label asp-for="Password">Password</label>
-                    <input asp-for="Password" type="password" placeholder="��������" />
-                    <span asp-validation-for="Password" class="error"></span>
-                </div>
-
-                <div class="form-group">
-                    <label asp-for="ConfirmPassword">Confirm Password</label>
-                    <input asp-for="ConfirmPassword" type="password" placeholder="��������" />
-                    <span asp-validation-for="ConfirmPassword" class="error"></span>
-                </div>
-
-                <!-- Marshal-specific fields -->
-                <div class="form-group">
-                    <label asp-for="VehicleType">Vehicle Type</label>
-                    <select asp-for="VehicleType" class="form-select">
-                        <option value="">-- Select Vehicle Type --</option>
-                        <option value="Bus">Bus</option>
-                        <option value="Railway">Railway</option>
-                        <option value="Taxi">Taxi</option>
-                    </select>
-                    <span asp-validation-for="VehicleType" class="error"></span>
-                </div>
-
-                <div class="form-group">
-                    <label asp-for="LicenseId">License ID</label>
-                    <input asp-for="LicenseId" placeholder="TX-992-004-B" />
-                    <span asp-validation-for="LicenseId" class="error"></span>
-                </div>
-                
-                <div class="form-group">
-                    <label asp-for="AccountNumber">Account Number (optional)</label>
-                    <input asp-for="AccountNumber" placeholder="0123456789" />
-                    <span asp-validation-for="AccountNumber" class="error"></span>
-                </div>
-
-                <div class="form-group">
-                    <label asp-for="BankCode">Bank (optional)</label>
-                    <select asp-for="BankCode" class="form-select">
-                        <option value="">-- Select Bank (optional) --</option>
-                        @foreach (var bank in Banks.All)
-                        {
-                            <option value="@bank.Code">@bank.Name</option>
-                        }
-                    </select>
-                    <span asp-validation-for="BankCode" class="error"></span>
-                </div>
-                <p class="field-hint">Optional � you can verify your account from your profile after sign up.</p>
-
-
-                <div class="action-container">
-                    <button type="submit" class="btn-submit">Create Marshal Account</button>
-                    <div class="signin-prompt">
-                        <span>Existing user?</span>
-                        <a href="/Auth/DecisionLogin" class="signin-link">Log in &rarr;</a>
-                    </div>
-                </div>
-            </form>
-        </section>
-
-        <!-- Right Side: Dark Navy Banner Card -->
-        <section class="graphic-side">
-            <div class="graphic-card">
-                <h2 class="graphic-title">Empowering Smart Transit</h2>
-                <p class="graphic-description">
-                    Marshals are the backbone of Tripfinity, ensuring every journey is safe, efficient, and exceptionally smooth.
-                </p>
-            </div>
-        </section>
-    </main>
+@model MarshalRegisterViewModel
+@{ ViewData["Title"] = "Register as a marshal"; }
+<div class="auth wide">
+    <h1>Register as a marshal</h1>
+    <form asp-action="MarshalSignUp" method="post" class="card form form-2">
+        <div asp-validation-summary="ModelOnly" class="wide" role="alert"></div>
+        <div class="field">
+            <label asp-for="FirstName">First name</label>
+            <input asp-for="FirstName" class="input" autocomplete="given-name" />
+            <span asp-validation-for="FirstName"></span>
+        </div>
+        <div class="field">
+            <label asp-for="LastName">Last name</label>
+            <input asp-for="LastName" class="input" autocomplete="family-name" />
+            <span asp-validation-for="LastName"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Email">Email address</label>
+            <input asp-for="Email" class="input" autocomplete="email" />
+            <span asp-validation-for="Email"></span>
+        </div>
+        <div class="field">
+            <label asp-for="PhoneNumber">Phone number</label>
+            <input asp-for="PhoneNumber" class="input" autocomplete="tel" />
+            <span asp-validation-for="PhoneNumber"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Password">Password</label>
+            <input asp-for="Password" class="input" autocomplete="new-password" />
+            <span class="hint">At least 8 characters</span>
+            <span asp-validation-for="Password"></span>
+        </div>
+        <div class="field">
+            <label asp-for="ConfirmPassword">Confirm password</label>
+            <input asp-for="ConfirmPassword" class="input" autocomplete="new-password" />
+            <span asp-validation-for="ConfirmPassword"></span>
+        </div>
+        <div class="field">
+            <label asp-for="VehicleType">Vehicle type</label>
+            <select asp-for="VehicleType" class="input">
+                <option value="">Choose one</option>
+                <option value="Bus">Bus</option>
+                <option value="Railway">Train</option>
+                <option value="Taxi">Taxi</option>
+            </select>
+            <span asp-validation-for="VehicleType"></span>
+        </div>
+        <div class="field">
+            <label asp-for="LicenseId">Licence ID</label>
+            <input asp-for="LicenseId" class="input" />
+            <span asp-validation-for="LicenseId"></span>
+        </div>
+        <div class="wide">
+            <h2>Payout account</h2>
+            <p class="hint">Optional. You can add it later from your profile. The account must be in your own name.</p>
+        </div>
+        <div class="field">
+            <label asp-for="AccountNumber">Account number</label>
+            <input asp-for="AccountNumber" class="input" inputmode="numeric" />
+            <span asp-validation-for="AccountNumber"></span>
+        </div>
+        <div class="field">
+            <label asp-for="BankCode">Bank</label>
+            <select asp-for="BankCode" class="input" asp-items="@(new SelectList(Banks.All, "Code", "Name"))">
+                <option value="">Choose a bank</option>
+            </select>
+            <span asp-validation-for="BankCode"></span>
+        </div>
+        <button type="submit" class="btn wide">Create marshal account</button>
+    </form>
+    <p>Already registered? <a asp-action="MarshalSignIn">Sign in</a></p>
 </div>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-validate/1.19.5/jquery.validate.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-validation-unobtrusive/3.2.12/jquery.validate.unobtrusive.min.js"></script>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

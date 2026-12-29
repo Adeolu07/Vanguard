@@ -127,8 +127,10 @@ public class FastChannelService : IFastChannelService
         }
         catch (Exception ex)
         {
+            // Sending has its own handler, so only a failed sign-in ends up here.
             _logger.LogError(ex, "Single Post error");
-            return (HttpStatusCode.BadGateway, FailedSinglePost("FastChannel is unavailable."));
+            return (HttpStatusCode.BadGateway,
+                FailedSinglePost("FastChannel is unavailable.", IFastChannelService.NotSentCode));
         }
     }
     
@@ -193,10 +195,10 @@ public class FastChannelService : IFastChannelService
             ExpiryDate = null
         };
 
-    private static FcSinglePostRes FailedSinglePost(string message) =>
+    private static FcSinglePostRes FailedSinglePost(string message, string code = "99") =>
         new()
         {
-            ResponseHeader = new ResponseHeader { ResponseCode = "99", ResponseMessage = message },
+            ResponseHeader = new ResponseHeader { ResponseCode = code, ResponseMessage = message },
             TraceId = null,
             BatchId = null
         };

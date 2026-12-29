@@ -1,0 +1,9 @@
+@model (int Page, int Total)
+@if (Model.Total > 1)
+{
+    <nav class="row between no-print" aria-label="Pages">
+        @if (Model.Page > 1) { <a class="btn btn-quiet" href="?page=@(Model.Page - 1)">Previous</a> } else { <span></span> }
+        <span class="muted num">Page @Model.Page of @Model.Total</span>
+        @if (Model.Page < Model.Total) { <a class="btn btn-quiet" href="?page=@(Model.Page + 1)">Next</a> } else { <span></span> }
+    </nav>
+}

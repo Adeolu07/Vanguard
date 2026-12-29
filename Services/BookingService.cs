@@ -4,6 +4,7 @@ using Tripfinity.Models.Data;
 using Tripfinity.Models.Data.Requests;
 using Tripfinity.Models.Data.Response;
 using Tripfinity.Models.Enums;
+using Tripfinity.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Tripfinity.Services;
@@ -29,6 +30,9 @@ public class BookingService : IBookingService
     public async Task<Booking?> GetBookingAsync(int id, TransportType transportType, int? ownerUserId = null) =>
         await _context.Bookings
             .Include(b => b.User)
+            .Include(b => b.BusTrip)
+            .Include(b => b.RailwayTrip)
+            .Include(b => b.TaxiTrip)
             .FirstOrDefaultAsync(b => b.Id == id
                                       && b.TransportType == transportType
                                       && (ownerUserId == null || b.UserId == ownerUserId));
@@ -40,7 +44,7 @@ public class BookingService : IBookingService
             .Take(5)
             .ToListAsync();
 
-    public async Task<object?> GetTripAsync(string type, int tripId) =>
+    public async Task<ITrip?> GetTripAsync(string type, int tripId) =>
         type.ToLower() switch
         {
             "bus"     => await _context.BusTrips.FindAsync(tripId),
@@ -61,7 +65,7 @@ public class BookingService : IBookingService
     // ─── Unified bus/railway booking ─────────────────────────────────────
 
     private async Task<BookingResult> BookTripAsync<T>(int tripId, int seats, int userId,
-        TransportType transportType) where T : class
+        TransportType transportType) where T : class, ITrip
     {
         if (seats < 1)
             return Failed("Invalid number of seats");
@@ -70,6 +74,8 @@ public class BookingService : IBookingService
         var trip = await _context.FindAsync<T>(tripId);
         if (user == null || trip == null)
             return Failed("Trip or user not found");
+        if (!trip.IsOpenForBooking())
+            return Failed("This trip is no longer open for booking.");
         if (string.IsNullOrEmpty(user.UserWalletId))
             return Failed("No wallet is linked to this account.");
 
@@ -115,6 +121,8 @@ public class BookingService : IBookingService
 
         if (user == null || trip == null)
             return Failed("Trip or user not found");
+        if (!trip.IsOpenForBooking())
+            return Failed("This trip is no longer open for booking.");
         if (string.IsNullOrEmpty(user.UserWalletId))
             return Failed("No wallet is linked to this account.");
 

@@ -33,7 +33,7 @@ public class TicketController : ParentController
         if (!IsAuthenticated) return RedirectToLogin();
 
         var model = await _passengerService.GetBookingDetailAsync(id, UserId!.Value);
-        if (model is null) return View($"Error");
+        if (model is null) return NotFound();
 
         return View("Details", model);
     }

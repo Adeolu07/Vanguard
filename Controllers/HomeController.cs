@@ -22,7 +22,7 @@ public class HomeController : ParentController
     public IActionResult Index()
     {
         if (IsAuthenticated)
-            return RedirectToAction("Dashboard");
+            return RedirectToHome();
         return View();
     }
     public IActionResult Privacy() => View();
@@ -33,8 +33,11 @@ public class HomeController : ParentController
     {
         _logger.LogInformation("GET /Wallet");
         if (!IsAuthenticated)
-            return RedirectToAction("Index", "Home");
-        
+            return RedirectToLogin();
+
+        if (Role is "Marshal" or "Admin")
+            return RedirectToAction("Wallet", Role);
+
         var user = await _passenger.GetPassengerAsync(UserId!.Value);
         if (user is null) 
             return RedirectToLogin();
@@ -49,25 +52,19 @@ public class HomeController : ParentController
         if (!IsAuthenticated) 
             return RedirectToLogin();
 
-        var genericUser = await _passenger.GetUserByIdAsync(UserId!.Value);
-        if (genericUser is null) 
-            return RedirectToLogin();
+        if (Role != "Passenger")
+            return RedirectToHome();
 
-        if (genericUser.Role == "Admin")
-            return RedirectToAction("Index","Admin");
-
-        var passenger = await _passenger.GetPassengerAsync(UserId.Value);
+        var passenger = await _passenger.GetPassengerAsync(UserId!.Value);
         if (passenger is null)
             return RedirectToLogin();
 
-        ViewBag.FirstName = genericUser.FirstName;
-        ViewBag.WalletBalance = await _passenger.GetWalletBalanceAsync(genericUser.UserWalletId);
-        
-        
-        var bookings = await _passenger.GetUpcomingBookingsAsync(genericUser.Id);
-        return View(bookings);
+        // The balance is loaded by the page, so a slow wallet service never blocks it.
+        ViewBag.FirstName = passenger.FirstName;
+        ViewBag.HasWallet = !string.IsNullOrWhiteSpace(passenger.UserWalletId);
+        return View(await _passenger.GetUpcomingBookingsAsync(passenger.Id));
     }
-    
+
     public async Task<IActionResult> Profile()
     {
         if (!IsAuthenticated) return RedirectToLogin();
@@ -89,11 +86,12 @@ public class HomeController : ParentController
 
         if (!ModelState.IsValid)
         {
-            TempData["Error"] = "Please fix the errors below.";
+            TempData["Error"] = "Enter your first name, last name and a valid phone number.";
             return RedirectToAction("Profile");
         }
 
         var ok = await _passenger.UpdateUserProfileAsync(UserId!.Value, model);
+        if (ok) HttpContext.Session.SetString("FirstName", model.FirstName);
         TempData[ok ? "Success" : "Error"] = ok
             ? "Profile updated successfully."
             : "Failed to update profile.";
@@ -105,10 +103,9 @@ public class HomeController : ParentController
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddBankAccount(string accountNumber, string bankCode)
     {
-        var userId = HttpContext.Session.GetInt32("userId");
-        if (userId == null) return RedirectToAction("Login", "Auth");
+        if (UserId is not { } userId) return RedirectToLogin();
 
-        var result = await _marshalService.AddBankAccountAsync(userId.Value, accountNumber, bankCode);
+        var result = await _marshalService.AddBankAccountAsync(userId, accountNumber, bankCode);
         TempData[result.Success ? "Success" : "Error"] = result.Message;
         return RedirectToAction("Profile");
     }
@@ -124,7 +121,7 @@ public class HomeController : ParentController
         if (!IsAuthenticated) return RedirectToLogin();
 
         var result = await _passenger.CreateWalletIfMissingAsync(UserId!.Value);
-        TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
+        TempData[result.Success ? "Success" : "Error"] = result.Message;
 
         if (HttpContext.Session.GetString("Role") == "Marshal")
             return RedirectToAction("Wallet", "Marshal");
@@ -132,6 +129,8 @@ public class HomeController : ParentController
         return RedirectToAction("Wallet");
     }
 
+    // Re-executed for failed POSTs too, so it must not demand a token of its own.
+    [IgnoreAntiforgeryToken]
     public IActionResult Error(int statusCode = 500)
     {
         // Only the status code is accepted from the caller: echoing free text from
@@ -144,6 +143,8 @@ public class HomeController : ParentController
             403 => (403, "Access denied", "You do not have permission to view this page."),
             503 => (503, "Service unavailable",
                 "We're experiencing technical difficulties. Please try again in a few minutes."),
+            400 => (400, "That request could not be processed", "The page may have expired. Go back, refresh and try again."),
+            429 => (429, "Too many attempts", "Please wait a minute before trying again."),
             _ => (500, "Something went wrong",
                 "Something went wrong on our end. Please try again later or contact support if the problem persists.")
         };

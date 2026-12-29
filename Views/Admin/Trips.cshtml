@@ -1,57 +1,31 @@
+@model List<ITrip>
 @{
-    Layout = "_AdminLayout";
-    ViewData["Title"] = "All Trips";
+    ViewData["Title"] = "Trips";
+    ViewData["Nav"] = "Trips";
 }
-<h1>All Trips</h1>
-
-@if (ViewBag.BusTrips != null)
+<div class="page-head"><h1>Trips</h1></div>
+@if (Model.Count == 0)
 {
-    <h2>🚌 Bus Trips</h2>
-    <table class="table">
-        <thead><tr><th>From</th><th>To</th><th>Price</th><th>Seats</th><th>Departure</th></tr></thead>
-        <tbody>
-        @foreach (var t in (List<Tripfinity.Models.Tables.BusTrip>)ViewBag.BusTrips)
-        {
-            <tr>
-                <td>@t.From</td><td>@t.Destination</td><td>₦@t.Price</td>
-                <td>@t.AvailableSeats/@t.TotalSeats</td><td>@t.DepartureTime</td>
-            </tr>
-        }
-        </tbody>
-    </table>
+    <div class="empty"><p class="muted">No trips have been listed yet.</p></div>
 }
-
-@if (ViewBag.RailwayTrips != null)
+else
 {
-    <h2>🚆 Railway Trips</h2>
-    <table class="table">
-        <thead><tr><th>From</th><th>To</th><th>Price</th><th>Seats</th><th>Departure</th></tr></thead>
-        <tbody>
-        @foreach (var t in (List<Tripfinity.Models.Tables.RailwayTrip>)ViewBag.RailwayTrips)
-        {
-            <tr>
-                <td>@t.From</td><td>@t.Destination</td><td>₦@t.Price</td>
-                <td>@t.AvailableSeats/@t.TotalSeats</td><td>@t.DepartureTime</td>
-            </tr>
-        }
-        </tbody>
-    </table>
-}
-
-@if (ViewBag.TaxiTrips != null)
-{
-    <h2>🚕 Taxi Trips</h2>
-    <table class="table">
-        <thead><tr><th>Pickup</th><th>Dropoff</th><th>Price</th><th>Max Passengers</th><th>Pickup Time</th></tr></thead>
-        <tbody>
-        @foreach (var t in (List<Tripfinity.Models.Tables.TaxiTrip>)ViewBag.TaxiTrips)
-        {
-            <tr>
-               
-                <td>@t.PickupLocation</td><td>@t.DropoffLocation</td><td>₦@t.Price</td>
-                <td>@t.MaxPassengers</td><td>@t.PickupTime</td>
-            </tr>
-        }
-        </tbody>
-    </table>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Leaves</th><th>Transport</th><th>Route</th><th class="right">Fare</th><th class="right">Seats left</th><th>Status</th></tr></thead>
+            <tbody>
+            @foreach (var t in Model)
+            {
+                <tr>
+                    <td class="nowrap">@t.LeavesAt().ToString("d MMM yyyy, HH:mm")</td>
+                    <td>@t.Kind().Label()</td>
+                    <td>@t.Origin() → @t.Terminus()</td>
+                    <td class="right num">@t.Price.Naira()</td>
+                    <td class="right num">@t.AvailableSeats / @t.Capacity()</td>
+                    <td><span class="pill pill-@t.Status.ToString().ToLower()">@t.Status.Label()</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
 }

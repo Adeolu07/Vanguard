@@ -1,0 +1,13 @@
+@model Booking
+@{
+    ViewData["Title"] = "Booking confirmed";
+    ViewData["Nav"] = "My tickets";
+}
+<div class="page-head">
+    <div>
+        <h1>You're booked</h1>
+        <p>Show the QR code on your ticket when you board.</p>
+    </div>
+    <a href="/Ticket/Details/@Model.Id" class="btn">Open my ticket</a>
+</div>
+<partial name="_Bookings" model="new[] { Model }" />

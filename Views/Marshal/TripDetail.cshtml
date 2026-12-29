@@ -1,73 +1,77 @@
-@model Tripfinity.Models.ViewModels.TripDetailViewModel
+@model TripDetailViewModel
 @{
-    ViewData["Title"] = "Trip Details";
-    Layout = "_MarshalLayout";
+    ViewData["Title"] = "Trip";
+    ViewData["Nav"] = "My trips";
+    var status = Enum.Parse<TripStatus>(Model.Status);
+    var upcoming = status == TripStatus.Inactive && Model.DepartureTime > DateTime.Now;
 }
-@section Styles {
-    <link rel="stylesheet" href="~/css/marshal-portal.css" />
-}
-
-<div class="marshal-create">
-    <header class="page-header">
-        <h2>@Model.Route</h2>
-        <a href="/marshal/trips" class="btn-secondary">← Back to My Trips</a>
-    </header>
-
-    @if (TempData["Success"] != null)
-    {
-        <div class="alert alert-success">@TempData["Success"]</div>
-    }
-    @if (TempData["Error"] != null)
-    {
-        <div class="alert alert-danger">@TempData["Error"]</div>
-    }
-
-    <div class="trip-meta">
-        <p><strong>Departure:</strong> @Model.DepartureTime.ToString("g")</p>
-        <p><strong>Status:</strong> @Model.Status</p>
+<div class="page-head">
+    <div>
+        <h1>@Model.Route</h1>
+        <p>@Model.DepartureTime.ToString("dddd d MMMM yyyy, HH:mm") <span class="pill pill-@Model.Status.ToLower()">@status.Label()</span></p>
     </div>
-
-    @if (Model.Status == "Inactive" && Model.DepartureTime > DateTime.Now)
-    {
-        <form asp-action="CommenceTrip" asp-route-id="@Model.TripId" method="post" class="mb-3">
-            <button type="submit" class="btn-primary">🚀 Commence Trip</button>
-        </form>
-    }
-    
-    @if (Model.Status == "InProgress")
-    {
-        <form asp-action="EndTrip" asp-route-id="@Model.TripId" method="post" class="mb-3">
-            <button type="submit" class="btn-danger">🏁 End Trip</button>
-        </form>
-    }
-
-    <h3>Passengers (@Model.Passengers.Count)</h3>
-    @if (!Model.Passengers.Any())
-    {
-        <p>No bookings for this trip yet.</p>
-    }
-    else
-    {
-        <table class="table">
-            <thead>
-            <tr>
-                <th>Passenger</th>
-                <th>Seats</th>
-                <th>Booking</th>
-                <th>Ticket</th>
-            </tr>
-            </thead>
+    <div class="row">
+        @if (upcoming)
+        {
+            <button type="button" class="btn" data-open="#startDialog">Start trip</button>
+        }
+        @if (status == TripStatus.Inactive)
+        {
+            <button type="button" class="btn btn-danger" data-open="#cancelDialog">Cancel trip</button>
+        }
+        @if (status == TripStatus.InProgress)
+        {
+            <form asp-action="EndTrip" asp-route-id="@Model.TripId" method="post"><button type="submit" class="btn">End trip</button></form>
+        }
+    </div>
+</div>
+<h2>Passengers (@Model.Passengers.Count)</h2>
+@if (Model.Passengers.Count == 0)
+{
+    <div class="empty"><p class="muted">Nobody has booked this trip yet.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Passenger</th><th>Seats</th><th>Booking</th><th>Ticket</th></tr></thead>
             <tbody>
             @foreach (var p in Model.Passengers)
             {
                 <tr>
                     <td>@p.PassengerName</td>
-                    <td>@p.Seats</td>
-                    <td>@p.BookingStatus</td>
-                    <td>@p.TicketStatus</td>
+                    <td class="num">@p.Seats</td>
+                    <td><span class="pill pill-@p.BookingStatus.ToLower()">@p.BookingStatus</span></td>
+                    <td><span class="pill pill-@p.TicketStatus.ToLower()">@p.TicketStatus</span></td>
                 </tr>
             }
             </tbody>
         </table>
-    }
-</div>
+    </div>
+}
+@if (upcoming)
+{
+    <dialog id="startDialog" aria-labelledby="startTitle">
+        <form asp-action="CommenceTrip" asp-route-id="@Model.TripId" method="post">
+            <h2 id="startTitle">Start this trip?</h2>
+            <p>Tickets you haven't scanned will expire. Scan everyone on board first.</p>
+            <div class="row"><button type="submit" class="btn">Start trip</button><button type="button" class="btn btn-quiet" data-close>Not yet</button></div>
+        </form>
+    </dialog>
+}
+@if (status == TripStatus.Inactive)
+{
+    <dialog id="cancelDialog" aria-labelledby="cancelTitle">
+        <form asp-action="CancelTrip" method="post">
+            <h2 id="cancelTitle">Cancel this trip?</h2>
+            <p>Every passenger gets a full refund. Your earnings are reversed and you pay a 5% penalty on each booking.</p>
+            <input type="hidden" name="transportType" value="@Model.TransportType" />
+            <input type="hidden" name="tripId" value="@Model.TripId" />
+            <div class="field">
+                <label for="reason">Reason</label>
+                <input id="reason" name="reason" class="input" maxlength="255" required />
+            </div>
+            <div class="row"><button type="submit" class="btn btn-danger">Cancel trip</button><button type="button" class="btn btn-quiet" data-close>Keep it</button></div>
+        </form>
+    </dialog>
+}

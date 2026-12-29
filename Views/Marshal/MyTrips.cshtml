@@ -1,97 +1,43 @@
-@model IEnumerable<object>
-@using Tripfinity.Models.Tables
+@model IEnumerable<ITrip>
 @{
-    ViewData["Title"] = "My Trips";
-    ViewData["ActiveNav"] = "My Trips";
-    var vehicleType = ViewBag.VehicleType as string ?? "";
-    Layout = "_MarshalLayout";
+    ViewData["Title"] = "My trips";
+    ViewData["Nav"] = "My trips";
+    var createUrl = $"/marshal/create/{(ViewBag.VehicleType as string)?.ToLower()}";
 }
-@section Styles {
-    <link rel="stylesheet" href="~/css/marshal-portal.css"/>
-    <link rel="stylesheet" href="~/css/marshal-trips.css"/>
-}
-
-<div class="content">
-    @if (TempData["Success"] != null)
-    {
-        <div class="alert alert-success">@TempData["Success"]</div>
-    }
-    @if (TempData["Error"] != null)
-    {
-        <div class="alert alert-danger">@TempData["Error"]</div>
-    }
-
-    <div class="header-row">
-        <div>
-            <h2>Manage Trips</h2>
-            <p>View and manage all your assigned bus, taxi, and railway trips.</p>
-        </div>
-        <div class="filters">
-            <a class="filter-btn @(string.IsNullOrEmpty(vehicleType) ? "active" : "")" href="/marshal/trips">All</a>
-            <a class="filter-btn @(vehicleType == "Bus" ? "active" : "")" href="/marshal/trips?type=Bus">Bus</a>
-            <a class="filter-btn @(vehicleType == "Taxi" ? "active" : "")" href="/marshal/trips?type=Taxi">Taxi</a>
-            <a class="filter-btn @(vehicleType == "Railway" ? "active" : "")" href="/marshal/trips?type=Railway">Railway</a>
-        </div>
-    </div>
-
-    <div class="table-card">
-        <table>
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Type</th>
-                    <th>Route</th>
-                    <th>Departure</th>
-                    <th>Seats/Capacity</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                @if (!Model.Any())
-                {
-                    <tr class="empty-row"><td colspan="6">No trips match this filter.</td></tr>
-                }
-                else if (string.Equals(vehicleType, "Taxi", StringComparison.OrdinalIgnoreCase))
-                {
-                    @foreach (var trip in Model.Cast<TaxiTrip>())
-                    {
-                        var taxiStatus = trip.Status.ToString();
-                        var taxiStatusClass = taxiStatus.Equals("Completed", StringComparison.OrdinalIgnoreCase) ? "completed" : "scheduled";
-                        <tr>
-                            <td class="id-cell">@trip.Id</td>
-                            <td class="type-cell type-Taxi">Taxi</td>
-                            <td>@trip.PickupLocation<span class="route-arrow">→</span>@trip.DropoffLocation</td>
-                            <td><div class="departure-time">@trip.PickupTime.ToString("g")</div></td>
-                            <td><div class="seats-cell"><span class="seats-label">@trip.MaxPassengers max</span></div></td>
-                            <td><span class="status-badge @taxiStatusClass"><span class="status-dot"></span>@taxiStatus</span></td>
-                        </tr>
-                    }
-                }
-                else
-                {
-                    @foreach (dynamic trip in Model)
-                    {
-                        var availableSeats = (int)trip.AvailableSeats;
-                        var totalSeats = (int)trip.TotalSeats;
-                        var fillPct = totalSeats > 0 ? availableSeats * 100 / totalSeats : 0;
-                        var tripStatus = trip.Status.ToString();
-                        var tripStatusClass = tripStatus.Equals("Completed", StringComparison.OrdinalIgnoreCase) ? "completed" : "scheduled";
-                        <tr>
-                            <td class="id-cell">@trip.Id</td>
-                            <td class="type-cell type-@vehicleType">@vehicleType</td>
-                            <td>@trip.From<span class="route-arrow">→</span>@trip.Destination</td>
-                            <td><div class="departure-time">@trip.DepartureTime.ToString("g")</div></td>
-                            <td>
-                                <div class="seats-cell">
-                                    <span class="seats-label">@availableSeats/@totalSeats</span>
-                                    <div class="bar-track"><div class="bar-fill" style="width:@fillPct%"></div></div>
-                                </div>
-                            </td>
-                            <td><span class="status-badge @tripStatusClass"><span class="status-dot"></span>@tripStatus</span></td>
-                        </tr>
-                    }
-                }
-            </tbody>
-        </table>
-    </div>
+<div class="page-head">
+    <h1>My trips</h1>
+    <a href="@createUrl" class="btn">New trip</a>
 </div>
+@if (!Model.Any())
+{
+    <div class="empty">
+        <h2>No trips yet</h2>
+        <p class="muted">List your first trip to start taking bookings.</p>
+        <a href="@createUrl" class="btn">New trip</a>
+    </div>
+}
+else
+{
+    <div class="trips">
+        @foreach (var trip in Model)
+        {
+            <article class="trip">
+                <div class="trip-when">
+                    <b>@trip.LeavesAt().ToString("HH:mm")</b>
+                    <span class="small">@trip.LeavesAt().ToString("ddd d MMM yyyy")</span>
+                </div>
+                <div class="trip-body">
+                    <div class="route">@trip.Origin()<i>→</i>@trip.Terminus()</div>
+                    <div class="facts">
+                        <span>@trip.AvailableSeats of @trip.Capacity() seats left</span>
+                        <span class="pill pill-@trip.Status.ToString().ToLower()">@trip.Status.Label()</span>
+                    </div>
+                </div>
+                <div class="trip-end">
+                    <b>@trip.Price.Naira()</b>
+                    <a href="/marshal/trips/@trip.Id" class="btn btn-quiet">Manage</a>
+                </div>
+            </article>
+        }
+    </div>
+}

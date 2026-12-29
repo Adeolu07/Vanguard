@@ -1,90 +1,46 @@
-@model Tripfinity.Models.ViewModels.MarshalDashboardViewModel?
+@model MarshalDashboardViewModel
 @{
-    ViewData["Title"] = "Marshal Dashboard";
-    ViewData["ActiveNav"] = "Dashboard";
-    Layout = "_MarshalLayout";
-    var vehicleType = (ViewBag.VehicleType as string)?.ToLower();
+    ViewData["Title"] = "Marshal dashboard";
+    ViewData["Nav"] = "Dashboard";
+    var (trips, scanned, pending) = ((int, int, int))ViewBag.Stats;
 }
-
-@section Styles {
-    <link rel="stylesheet" href="~/css/marshal-portal.css" />
-    <link rel="stylesheet" href="~/css/marshal-dashboard.css" />
-}
-
-<div class="content">
-    @if (TempData["Success"] != null)
-    {
-        <div class="alert-success">@TempData["Success"]</div>
-    }
-    @if (TempData["Error"] != null)
-    {
-        <div class="alert-danger">@TempData["Error"]</div>
-    }
-
-    <div class="welcome-row">
-        <div>
-            <h2>Welcome, @ViewBag.FirstName!</h2>
-            <div class="vehicle-line">
-                🚌 Vehicle: <span class="vehicle-tag">@ViewBag.VehicleId (@ViewBag.VehicleType)</span>
-            </div>
-        </div>
-        <div class="welcome-actions">
-            <a href="/marshal/create/@vehicleType" class="btn btn-primary">+ Create Trip</a>
-            <a href="/marshal/scan" class="btn btn-primary">⛝ Scan QR Code</a>
-            <a href="/marshal/trips" class="btn btn-secondary">View My Trips</a>
-        </div>
+<div class="page-head">
+    <div>
+        <h1>Hello, @Model.FirstName</h1>
+        <p>@(Model.VehicleType == "Railway" ? "Train" : Model.VehicleType) @Model.VehicleId</p>
     </div>
-
-    <div class="stats-row">
-        <div class="stat-card">
-            <div class="stat-label">TRIPS ASSIGNED <span>🚏</span></div>
-            <div class="stat-value">@(ViewBag.TripsAssigned ?? 4)</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label">TICKETS SCANNED <span>🎫</span></div>
-            <div class="stat-value">@(ViewBag.TicketsScanned ?? 124)</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label">PENDING VALIDATIONS <span>📋</span></div>
-            <div class="stat-value">@(ViewBag.PendingValidations ?? 8)</div>
-        </div>
-    </div>
-
-    <div class="card">
-        <div class="card-header">
-            Recent Tickets
-            <a href="/marshal/trips" class="view-all">View All →</a>
-        </div>
-        @if (Model?.Tickets is { Count: > 0 })
-        {
-            <table class="tickets-table">
-                <thead>
-                <tr>
-                    <th>Reference</th>
-                    <th>Passenger</th>
-                    <th>Trip Time</th>
-                    <th>Fare</th>
-                    <th>Status</th>
-                </tr>
-                </thead>
-                <tbody>
-                @foreach (var ticket in Model?.Tickets ?? new List<Tripfinity.Models.Tables.Ticket>())
-                {
-                    <tr>
-                        <td>@ticket.TicketReference</td>
-                        <td>@(ticket.Booking?.User != null ? $"{ticket.Booking.User.FirstName} {ticket.Booking.User.LastName}" : "Unknown")</td>
-                        <td>@ticket.TripTime.ToString("g")</td>
-                        <td>₦@ticket.Fare.ToString("N2")</td>
-                        <td>@ticket.Status</td>
-                    </tr>
-                }
-                </tbody>
-            </table>
-        }
-        else
-        {
-            <p>No tickets yet</p>
-        }
-        
+    <div class="row">
+        <a href="/marshal/scan" class="btn btn-yellow"><partial name="_Icon" model='"scan"' />Scan ticket</a>
+        <a href="/marshal/create/@Model.VehicleType.ToLower()" class="btn">New trip</a>
     </div>
 </div>
+<div class="stats">
+    <div><b>@trips</b>Trips listed</div>
+    <div><b>@pending</b>Tickets to check</div>
+    <div><b>@scanned</b>Tickets scanned</div>
+</div>
+<h2>Latest tickets</h2>
+@if (Model.Tickets is { Count: > 0 } tickets)
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Passenger</th><th>Trip time</th><th>Reference</th><th class="right">Fare</th><th>Status</th></tr></thead>
+            <tbody>
+            @foreach (var ticket in tickets)
+            {
+                <tr>
+                    <td>@ticket.Booking?.User?.FirstName @ticket.Booking?.User?.LastName</td>
+                    <td class="nowrap">@ticket.TripTime.ToString("ddd d MMM, HH:mm")</td>
+                    <td>@ticket.TicketReference</td>
+                    <td class="right num">@ticket.Fare.Naira()</td>
+                    <td><span class="pill pill-@ticket.Status.ToString().ToLower()">@ticket.Status</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    <div class="empty"><p class="muted">Tickets appear here when passengers book one of your trips.</p></div>
+}

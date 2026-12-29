@@ -1,0 +1,41 @@
+@model ITrip
+@{
+    ViewData["Title"] = $"Book {Model.Kind().Label().ToLower()}";
+    ViewData["Nav"] = "Dashboard";
+    var open = Model.IsOpenForBooking() && Model.AvailableSeats > 0;
+}
+<div class="page-head">
+    <h1>@Model.Origin() → @Model.Terminus()</h1>
+    <a href="/Trips/@Model.Kind()">All @Model.Kind().Label().ToLower() trips</a>
+</div>
+<div class="split">
+    <section class="card">
+        <dl class="kv">
+            <div><dt>Leaves</dt><dd>@Model.LeavesAt().ToString("dddd d MMMM yyyy")</dd></div>
+            <div><dt>Time</dt><dd class="num">@Model.LeavesAt().ToString("HH:mm")</dd></div>
+            <div><dt>@(Model.IsFlatFare() ? "Fare for the whole taxi" : "Fare per seat")</dt><dd class="num">@Model.Price.Naira()</dd></div>
+            <div><dt>Seats left</dt><dd class="num">@Model.AvailableSeats of @Model.Capacity()</dd></div>
+            @if (Model is RailwayTrip rail) { <div><dt>Class</dt><dd>@rail.TrainClass</dd></div> }
+        </dl>
+    </section>
+    @if (open)
+    {
+        <form method="post" class="card form">
+            <div class="field">
+                <label for="seats">@(Model.IsFlatFare() ? "Passengers" : "Seats")</label>
+                <input type="number" name="seats" id="seats" class="input" min="1" max="@Math.Min(Model.AvailableSeats, 50)" value="1" required
+                       data-fare="@Model.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-flat="@(Model.IsFlatFare() ? "true" : "false")" />
+            </div>
+            <div class="total"><span>Total</span><b id="fareTotal">@Model.Price.Naira()</b></div>
+            <button type="submit" class="btn btn-block">Pay from wallet</button>
+            <p class="hint">Cancel more than 2 hours before departure for an 80% refund, or 60% after that. There is no refund once the trip has left.</p>
+        </form>
+    }
+    else
+    {
+        <section class="card stack">
+            <h2>Booking closed</h2>
+            <p class="muted">This trip is full or no longer on sale.</p>
+        </section>
+    }
+</div>

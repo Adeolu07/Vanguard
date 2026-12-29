@@ -1,5 +1,4 @@
 using Tripfinity.Interfaces;
-using Tripfinity.Models.Data.Requests;
 using Tripfinity.Models.Tables;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -15,15 +14,15 @@ namespace Tripfinity.Models.Data;
 public class DataSeeder
 {
     private readonly AppDbContext _context;
-    private readonly IWalletService _walletService;
+    private readonly IWalletProvisioner _wallets;
     private readonly IConfiguration _configuration;
     private readonly ILogger<DataSeeder> _logger;
 
-    public DataSeeder(AppDbContext context, IWalletService walletService, IConfiguration configuration,
+    public DataSeeder(AppDbContext context, IWalletProvisioner wallets, IConfiguration configuration,
         ILogger<DataSeeder> logger)
     {
         _context = context;
-        _walletService = walletService;
+        _wallets = wallets;
         _configuration = configuration;
         _logger = logger;
     }
@@ -62,28 +61,7 @@ public class DataSeeder
             _logger.LogInformation("Seeded administrator {UserId}", admin.Id);
         }
 
-        if (string.IsNullOrEmpty(admin.UserWalletId))
-        {
-            var createReq = new CreateWalletRequest
-            {
-                FirstName = admin.FirstName,
-                LastName = admin.LastName,
-                CustomerAlias = admin.Email,
-            };
-
-            var wallet = await _walletService.CreateWalletAsync(createReq);
-            if (wallet?.ResponseHeader?.ResponseCode == "00" &&
-                !string.IsNullOrEmpty(wallet.AccountDetails?.CustomerId))
-            {
-                admin.UserWalletId = wallet.AccountDetails.CustomerId;
-                _context.Users.Update(admin);
-                await _context.SaveChangesAsync();
-            }
-            else
-            {
-                _logger.LogWarning("Seeded administrator has no wallet: {Message}",
-                    wallet?.ResponseHeader?.ResponseMessage);
-            }
-        }
+        if (await _wallets.EnsureWalletAsync(admin))
+            await _context.SaveChangesAsync();
     }
 }

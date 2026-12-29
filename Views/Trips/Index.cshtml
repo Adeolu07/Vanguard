@@ -1,0 +1,55 @@
+@model List<ITrip>
+@{
+    var type = (TransportType)ViewBag.Type;
+    ViewData["Title"] = $"{type.Label()} trips";
+    ViewData["Nav"] = "Dashboard";
+}
+<div class="page-head">
+    <h1>@type.Label() trips</h1>
+    <nav class="row" aria-label="Transport type">
+        @foreach (var other in new[] { TransportType.Bus, TransportType.Railway, TransportType.Taxi })
+        {
+            <a href="/Trips/@other" class="btn @(other == type ? null : "btn-quiet")" aria-current="@(other == type ? "page" : null)"><partial name="_Icon" model="other.ToString()" />@other.Label()</a>
+        }
+    </nav>
+</div>
+@if (Model.Count == 0)
+{
+    <div class="empty">
+        <h2>No @type.Label().ToLower() trips on sale</h2>
+        <p class="muted">New departures appear here as soon as a marshal lists them. Try another transport type.</p>
+    </div>
+}
+else
+{
+    <div class="trips">
+        @foreach (var trip in Model)
+        {
+            <article class="trip">
+                <div class="trip-when">
+                    <b>@trip.LeavesAt().ToString("HH:mm")</b>
+                    <span class="small">@trip.LeavesAt().ToString("ddd d MMM")</span>
+                </div>
+                <div class="trip-body">
+                    <div class="route">@trip.Origin()<i>→</i>@trip.Terminus()</div>
+                    <div class="facts">
+                        <span>@trip.AvailableSeats of @trip.Capacity() seats left</span>
+                        @if (trip is RailwayTrip rail) { <span>@rail.TrainClass class</span> }
+                    </div>
+                </div>
+                <div class="trip-end">
+                    <span class="right"><b>@trip.Price.Naira()</b><br /><span class="small muted">@(trip.IsFlatFare() ? "whole taxi" : "per seat")</span></span>
+                    @if (trip.AvailableSeats > 0)
+                    {
+                        <a href="/Trips/@type/@trip.Id/Book" class="btn">Book</a>
+                    }
+                    else
+                    {
+                        <span class="pill">Full</span>
+                    }
+                </div>
+            </article>
+        }
+    </div>
+}
+<partial name="_Pager" model="((int)ViewBag.Page, (int)ViewBag.TotalPages)" />

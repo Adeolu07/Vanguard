@@ -2,23 +2,18 @@ namespace Tripfinity.Utilities;
 
 public static class NameMatching
 {
-    public static bool Matches(string accountName, string firstName, string lastName)
+    /// <summary>
+    /// True when every word of the registered name is a whole word of the bank's
+    /// account name, in any order. Substrings do not count ("Ann" is not "Hannah").
+    /// </summary>
+    public static bool Matches(string? accountName, string? firstName, string? lastName)
     {
-        var expected = Normalize($"{firstName} {lastName}");
-        var actual = Normalize(accountName);
-
-        if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrWhiteSpace(actual))
-            return false;
-
-        // Every name token must appear in the returned account name (handles ordering).
-        return expected.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .All(actual.Contains);
+        var expected = Words($"{firstName} {lastName}");
+        var actual = Words(accountName).ToHashSet();
+        return expected.Length > 0 && expected.All(actual.Contains);
     }
 
-    private static string Normalize(string input)
-    {
-        var upper = (input ?? string.Empty).ToUpperInvariant();
-        var cleaned = new string(upper.Where(c => char.IsLetterOrDigit(c) || c == ' ').ToArray());
-        return string.Join(" ", cleaned.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-    }
+    private static string[] Words(string? value) =>
+        new string((value ?? "").ToUpperInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
 }

@@ -1,0 +1,27 @@
+@model IEnumerable<TransactionDetailsList>?
+<section class="card stack">
+    <h2>Transactions</h2>
+    @if (Model is null)
+    {
+        <p class="muted">The wallet service is not responding. Try again in a few minutes.</p>
+    }
+    else if (!Model.Any())
+    {
+        <p class="muted">Nothing in the last three months.</p>
+    }
+    else
+    {
+        <div class="txns">
+            @foreach (var txn in Model)
+            {
+                var credit = string.Equals(txn.TranType, "credit", StringComparison.OrdinalIgnoreCase);
+                var amount = (credit ? "+" : "−") + Math.Abs(txn.Amount).Naira();
+                <button type="button" class="txn" data-amount="@amount" data-type="@(credit ? "Money in" : "Money out")"
+                        data-description="@txn.Description" data-transaction="@txn.TransactionId" data-session="@txn.SessionId">
+                    <span>@txn.Description</span>
+                    <b class="@(credit ? "credit" : null)">@amount</b>
+                </button>
+            }
+        </div>
+    }
+</section>

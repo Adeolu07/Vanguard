@@ -1,9 +1,11 @@
 using System.Threading.RateLimiting;
 using Tripfinity.Interfaces;
 using Tripfinity.Models.Data;
+using Tripfinity.Models.Tables;
 using Tripfinity.Services;
 using Tripfinity.Utilities;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -14,13 +16,20 @@ public class Program
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         builder.Services.AddScoped<IAuthService, AuthService>();
+        builder.Services.AddScoped<IUserSession, UserSession>();
+        builder.Services.AddScoped<IAccountNotifier, AccountNotifier>();
+        builder.Services.AddScoped<IWalletProvisioner, WalletProvisioner>();
+        builder.Services.AddScoped<IPayoutAccountVerifier, PayoutAccountVerifier>();
         builder.Services.AddScoped<IBookingService, BookingService>();
         builder.Services.AddScoped<ITicketService, TicketService>();
         builder.Services.AddScoped<ITripService, TripService>();
         builder.Services.AddScoped<IEmailService, EmailService>();
         builder.Services.AddScoped<ITripListingService, TripListingService>();
         builder.Services.AddScoped<IMarshalService, MarshalService>();
+        builder.Services.AddScoped<ICashOutService, CashOutService>();
         builder.Services.AddScoped<IPassengerService, PassengerService>();
         builder.Services.AddScoped<IAdminService, AdminService>();
         builder.Services.AddScoped<AdminOnlyFilter>();
@@ -113,7 +122,7 @@ public class Program
             options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
         var app = builder.Build();
         app.UseExceptionHandler();
-
+        app.UseStatusCodePagesWithReExecute("/Home/Error", "?statusCode={0}");
 
         if (!app.Environment.IsDevelopment())
         {
@@ -128,14 +137,14 @@ public class Program
             headers["X-Content-Type-Options"] = "nosniff";
             headers["X-Frame-Options"] = "DENY";
             headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-            headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()";
+            headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=(self)";
             headers["Cross-Origin-Opener-Policy"] = "same-origin";
             headers["Content-Security-Policy"] =
                 "default-src 'self'; " +
                 "img-src 'self' data:; " +
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
                 "font-src 'self' https://fonts.gstatic.com; " +
-                "script-src 'self' 'unsafe-inline'; " +
+                "script-src 'self'; " +
                 "connect-src 'self'; " +
                 "form-action 'self'; " +
                 "frame-ancestors 'none'; " +
@@ -153,13 +162,6 @@ public class Program
             "default",
             "{controller=Home}/{action=Index}/{id?}");
 
-        app.MapFallback(async context =>
-        {
-            context.Response.StatusCode = 404;
-            context.Response.ContentType = "text/html";
-            await context.Response.SendFileAsync("wwwroot/404.html");
-        });
-
         if (builder.Configuration.GetValue<bool>("Seed:Enabled"))
         {
             await using var scope = app.Services.CreateAsyncScope();
@@ -167,7 +169,7 @@ public class Program
             {
                 var seeder = new DataSeeder(
                     scope.ServiceProvider.GetRequiredService<AppDbContext>(),
-                    scope.ServiceProvider.GetRequiredService<IWalletService>(),
+                    scope.ServiceProvider.GetRequiredService<IWalletProvisioner>(),
                     scope.ServiceProvider.GetRequiredService<IConfiguration>(),
                     scope.ServiceProvider.GetRequiredService<ILogger<DataSeeder>>());
                 await seeder.SeedAsync();

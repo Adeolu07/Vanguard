@@ -1,22 +1,7 @@
-﻿@{
-    ViewData["Title"] = "Login Decision";
-    Layout = "_AuthLayout";
-}
-
-@section Styles {
-    <link rel="stylesheet" href="~/css/decision.css" asp-append-version="true" />
-}
-
-    <main class="content-container">
-        <div class="decision-box">
-            <h1 class="decision-title">Login as a</h1>
-
-            <div class="button-group">
-                <a asp-controller="Auth" asp-action="SignIn" class="btn-selection">Passenger</a>
-                <a asp-controller="Auth" asp-action="MarshalSignIn" class="btn-selection">Marshal</a>
-            </div>
-            <p class="signup-redirect">
-                Don't have an account? <a href="/Auth/DecisionSignup">Create one!</a>
-            </p>
-        </div>
-    </main>
+@{ ViewData["Title"] = "Sign in"; }
+<div class="auth">
+    <h1>Sign in as</h1>
+    <a asp-action="SignIn" class="card mode"><partial name="_Icon" model='"user"' /><span><strong>Passenger</strong>Book trips and manage tickets</span></a>
+    <a asp-action="MarshalSignIn" class="card mode"><partial name="_Icon" model='"scan"' /><span><strong>Marshal</strong>Run trips and check tickets</span></a>
+    <p>New here? <a asp-action="DecisionSignUp">Create an account</a></p>
+</div>

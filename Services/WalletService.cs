@@ -139,59 +139,42 @@ public class WalletService : IWalletService
         return (result.Token, expiryDate);
     }
 
+    /// <summary>Transactions is null when the wallet service could not answer.</summary>
     public async Task<MarshalWalletViewModel> BuildWalletInfoAsync(string walletId, int page)
     {
-        var response = await GetBalanceAsync(new GetBalanceRequest
+        var model = new MarshalWalletViewModel
         {
-            CustomerId = walletId
-        });
-
-        var balance = response.Balance;
-        
-        var transactions = new List<TransactionDetailsList>();
-        var totalPages = 1;
-        var hasNext = false;
-        var hasPrev = false;
-
-        var listResponse = await GetTransactionList(new GetTransactionListRequest
-        {
-            CustomerId = walletId,
-            SearchDetails = new SearchDetails
-            {
-                Page = page,
-                ItemsPerPage = 10,
-                DateRange = new DateRange { Start = DateTime.Now.AddMonths(-3), End = DateTime.Now }
-            }
-        });
-
-        if (listResponse.TransactionDetailsList != null)
-        { 
-            transactions = listResponse.TransactionDetailsList
-                .Select(d => new TransactionDetailsList
-                {
-                    TranType = d.TranType,
-                    Amount = d.Amount,
-                    Description = d.Description,
-                    TransactionId = d.TransactionId,
-                    SessionId = d.SessionId
-                }).ToList();
-
-            totalPages = listResponse.Pagination?.TotalPages ?? 1;
-            hasNext = listResponse.Pagination?.HasNext ?? false;
-            hasPrev = listResponse.Pagination?.HasPrevious ?? false;
-        }
-
-        return new MarshalWalletViewModel
-        {
-            WalletId = walletId,
-            Balance = balance,
-            Transactions = transactions,
-            CurrentPage = page,
-            TotalPages = totalPages,
-            HasNext = hasNext,
-            HasPrevious = hasPrev
+            WalletId = walletId, Transactions = null, CurrentPage = page, TotalPages = 1
         };
 
+        try
+        {
+            var balance = await GetBalanceAsync(new GetBalanceRequest { CustomerId = walletId });
+            if (balance.ResponseHeader?.ResponseCode != "00") return model;
+
+            var list = await GetTransactionList(new GetTransactionListRequest
+            {
+                CustomerId = walletId,
+                SearchDetails = new SearchDetails
+                {
+                    Page = page,
+                    ItemsPerPage = 10,
+                    DateRange = new DateRange { Start = DateTime.Now.AddMonths(-3), End = DateTime.Now }
+                }
+            });
+
+            model.Balance = balance.Balance;
+            model.Transactions = list.TransactionDetailsList ?? [];
+            model.TotalPages = list.Pagination?.TotalPages ?? 1;
+            model.HasNext = list.Pagination?.HasNext ?? false;
+            model.HasPrevious = list.Pagination?.HasPrevious ?? false;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Wallet information unavailable for {WalletId}", walletId);
+        }
+
+        return model;
     }
 
     private async Task LogTransaction(WalletTransaction data, string type, string customerId)

@@ -1,0 +1,16 @@
+<dialog id="receipt" aria-labelledby="receiptTitle">
+    <div>
+        <h2 id="receiptTitle">Tripfinity receipt</h2>
+        <dl class="kv">
+            <div><dt>Amount</dt><dd data-slot="amount"></dd></div>
+            <div><dt>Type</dt><dd data-slot="type"></dd></div>
+            <div><dt>Description</dt><dd data-slot="description"></dd></div>
+            <div><dt>Transaction ID</dt><dd data-slot="transaction"></dd></div>
+            <div><dt>Session ID</dt><dd data-slot="session"></dd></div>
+        </dl>
+        <div class="row no-print">
+            <button type="button" class="btn" data-print>Print receipt</button>
+            <button type="button" class="btn btn-quiet" data-close>Close</button>
+        </div>
+    </div>
+</dialog>

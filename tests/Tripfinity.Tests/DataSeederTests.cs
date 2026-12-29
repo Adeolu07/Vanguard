@@ -1,4 +1,5 @@
 using Tripfinity.Models.Data;
+using Tripfinity.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -18,7 +19,7 @@ public class DataSeederTests
             .Build();
 
     private static DataSeeder CreateSeeder(TestDatabase db, IConfiguration config, string? walletId = "admin-wallet") =>
-        new(db.Context, new StubWalletService(walletId), config, NullLogger<DataSeeder>.Instance);
+        new(db.Context, new WalletProvisioner(new StubWalletService(walletId), NullLogger<WalletProvisioner>.Instance), config, NullLogger<DataSeeder>.Instance);
 
     [Fact]
     public async Task Nothing_is_created_when_credentials_are_not_configured()

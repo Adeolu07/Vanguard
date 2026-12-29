@@ -1,0 +1,27 @@
+@model List<Booking>
+@if (Model.Count == 0)
+{
+    <div class="empty"><p class="muted">No bookings yet.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Passenger</th><th>Transport</th><th>Route</th><th>Booked</th><th class="right">Seats</th><th class="right">Amount</th><th>Status</th></tr></thead>
+            <tbody>
+            @foreach (var b in Model)
+            {
+                <tr>
+                    <td>@b.User?.FirstName @b.User?.LastName</td>
+                    <td>@b.TransportType.Label()</td>
+                    <td>@b.Trip()?.Origin() → @b.Trip()?.Terminus()</td>
+                    <td class="nowrap">@b.BookingDate.ToString("d MMM, HH:mm")</td>
+                    <td class="right num">@b.NumberOfSeats</td>
+                    <td class="right num">@b.TotalAmount.Naira()</td>
+                    <td><span class="pill pill-@b.Status.ToString().ToLower()">@b.Status</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

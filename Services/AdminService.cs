@@ -1,5 +1,6 @@
 using Tripfinity.Interfaces;
 using Tripfinity.Models.Data;
+using Tripfinity.Models.Enums;
 using Tripfinity.Models.Tables;
 using Tripfinity.Models.ViewModels;
 using Microsoft.EntityFrameworkCore;
@@ -48,5 +49,18 @@ public class AdminService : IAdminService
             .Include(b => b.TaxiTrip)
             .OrderByDescending(b => b.BookingDate)
             .ToListAsync();
+    }
+
+    public async Task<(int Passengers, int Marshals, int ConfirmedBookings, decimal Revenue)> GetOverviewAsync()
+    {
+        var totals = await _context.Bookings
+            .Where(b => b.Status == BookingStatus.Confirmed)
+            .Select(b => b.TotalAmount)
+            .ToListAsync();
+
+        return (await _context.Users.CountAsync(u => u.Role == "Passenger"),
+            await _context.Users.CountAsync(u => u.Role == "Marshal"),
+            totals.Count,
+            totals.Sum());
     }
 }

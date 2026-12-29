@@ -1,0 +1,7 @@
+@model string
+@{ ViewData["Title"] = "Check your email"; }
+<div class="auth">
+    <h1>Check your email</h1>
+    <p>We've sent a link to the address you gave us. Open it within 24 hours to activate your account, then sign in.</p>
+    <div><a asp-action="@Model" class="btn">Go to sign in</a></div>
+</div>

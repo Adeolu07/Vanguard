@@ -34,6 +34,7 @@ public class TripService : ITripService
             AvailableSeats = request.AvailableSeats,
             DepartureTime = request.DepartureTime,
             MarshalId = marshalId,
+            CreatedAt = DateTime.Now,
             VehicleId = vehicleId
         };
         
@@ -55,6 +56,7 @@ public class TripService : ITripService
             AvailableSeats = request.AvailableSeats,
             DepartureTime = request.DepartureTime,
             MarshalId = marshalId,
+            CreatedAt = DateTime.Now,
             VehicleId = vehicleId
         };
 
@@ -76,6 +78,7 @@ public class TripService : ITripService
             AvailableSeats = request.NumberOfPassengers,
             PickupTime = request.PickupTime,
             MarshalId = marshalId,
+            CreatedAt = DateTime.Now,
             VehicleId = vehicleId
         };
 
@@ -103,11 +106,9 @@ public class TripService : ITripService
             marshalId, transportType, tripId, activeBookings.Count);
         return true;
     }
-    
-    
-    
-    
-    
+
+    // Cancelling refunds every passenger, so a finished trip must not be cancellable.
+    private static bool IsClosed(TripStatus status) => status is TripStatus.Completed or TripStatus.Cancelled;
 
     private async Task<bool> DeactivateTripAsync(TransportType transportType, int tripId, int marshalId)
     {
@@ -115,19 +116,19 @@ public class TripService : ITripService
         {
             case TransportType.Bus:
                 var busTrip = await _context.BusTrips.FindAsync(tripId);
-                if (busTrip == null || busTrip.MarshalId != marshalId)  
+                if (busTrip == null || busTrip.MarshalId != marshalId || IsClosed(busTrip.Status))  
                     return false;
                 busTrip.Status = TripStatus.Cancelled;
                 break;
             case TransportType.Railway:
                 var railwayTrip = await _context.RailwayTrips.FindAsync(tripId);
-                if (railwayTrip == null || railwayTrip.MarshalId != marshalId) 
+                if (railwayTrip == null || railwayTrip.MarshalId != marshalId || IsClosed(railwayTrip.Status)) 
                     return false;
                 railwayTrip.Status = TripStatus.Cancelled;
                 break;
             case TransportType.Taxi:
                 var taxiTrip = await _context.TaxiTrips.FindAsync(tripId);
-                if (taxiTrip == null || taxiTrip.MarshalId != marshalId) 
+                if (taxiTrip == null || taxiTrip.MarshalId != marshalId || IsClosed(taxiTrip.Status)) 
                     return false;
                 taxiTrip.Status = TripStatus.Cancelled;
                 break;
@@ -270,7 +271,5 @@ public class TripService : ITripService
 
         return await query.ToListAsync();
     }
-    
-    
-    
+
 }

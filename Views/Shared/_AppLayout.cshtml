@@ -1,0 +1,34 @@
+@{
+    Layout = "_Base";
+    var role = Context.Session.GetString("Role") ?? "Passenger";
+    var name = Context.Session.GetString("FirstName") ?? "Account";
+    var active = ViewData["Nav"] as string;
+    (string Label, string Url, string Icon)[] nav = role switch
+    {
+        "Admin" => [("Overview", "/admin", "home"), ("Trips", "/admin/trips", "bus"), ("Bookings", "/admin/bookings", "ticket"), ("Cash-outs", "/admin/cashouts", "bank"), ("Wallet", "/admin/wallet", "wallet")],
+        "Marshal" => [("Dashboard", "/marshal", "home"), ("My trips", "/marshal/trips", "bus"), ("Scan ticket", "/marshal/scan", "scan"), ("Wallet", "/marshal/wallet", "wallet")],
+        _ => [("Dashboard", "/Home/Dashboard", "home"), ("My tickets", "/Ticket", "ticket"), ("Wallet", "/Home/Wallet", "wallet")]
+    };
+}
+<div class="shell">
+    <aside class="side">
+        <a href="@nav[0].Url" class="brand">Tripfinity</a>
+        <nav class="nav" aria-label="Main">
+            @foreach (var item in nav)
+            {
+                <a href="@item.Url" aria-current="@(item.Label == active ? "page" : null)"><partial name="_Icon" model="item.Icon" />@item.Label</a>
+            }
+        </nav>
+        <div class="side-foot">
+            <a href="/Home/Profile"><partial name="_Icon" model='"user"' />@name</a>
+            <form method="post" asp-controller="Auth" asp-action="Logout">
+                <button type="submit"><partial name="_Icon" model='"exit"' />Sign out</button>
+            </form>
+        </div>
+    </aside>
+    <main class="main" id="main">
+        <partial name="_Flash" />
+        @RenderBody()
+    </main>
+</div>
+@section Scripts { @await RenderSectionAsync("Scripts", required: false) }

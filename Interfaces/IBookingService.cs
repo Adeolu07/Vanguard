@@ -10,7 +10,7 @@ namespace Tripfinity.Interfaces
         Task<Booking?> GetBookingAsync(int id, TransportType transportType, int? ownerUserId = null);
         
         // IBookingService.cs additions:
-        Task<object?> GetTripAsync(string type, int tripId);
+        Task<ITrip?> GetTripAsync(string type, int tripId);
         Task<BookingResult> BookAsync(string type, int tripId, int seats, int userId);
         
         // Cancels a booking; refunds (credits wallet) when eligible. requestingUserId

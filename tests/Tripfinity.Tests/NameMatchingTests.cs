@@ -17,6 +17,7 @@ public class NameMatchingTests
     [InlineData("JANE DOE", "Ademola", "Johnson")]
     [InlineData("", "Ademola", "Johnson")]
     [InlineData("ADEMOLA JOHNSON", "", "")]
+    [InlineData("HANNAH JOHNSON", "Ann", "Johnson")]
     public void Rejects_names_that_do_not_contain_the_expected_tokens(string accountName, string first, string last)
     {
         Assert.False(NameMatching.Matches(accountName, first, last));

@@ -1,6 +1,19 @@
+@model List<Booking>
 @{
-    Layout = "_AdminLayout";
-    ViewData["Title"] = "Admin Dashboard";
+    ViewData["Title"] = "Overview";
+    ViewData["Nav"] = "Overview";
+    var (passengers, marshals, confirmed, revenue) = ((int, int, int, decimal))ViewBag.Overview;
 }
-<h1>Admin Dashboard</h1>
-<p>Use the navigation above to manage trips and bookings.</p>
+<div class="page-head"><h1>Overview</h1></div>
+@if (ViewBag.Held > 0)
+{
+    <div class="flash flash-error">@(ViewBag.Held == 1 ? "1 cash-out needs" : $"{ViewBag.Held} cash-outs need") your review. <a href="/admin/cashouts">Review now</a></div>
+}
+<div class="stats">
+    <div><b>@revenue.Naira()</b>Confirmed booking value</div>
+    <div><b>@confirmed</b>Confirmed bookings</div>
+    <div><b>@passengers</b>Passengers</div>
+    <div><b>@marshals</b>Marshals</div>
+</div>
+<div class="row between"><h2>Latest bookings</h2><a href="/admin/bookings">All bookings</a></div>
+<partial name="_BookingTable" />

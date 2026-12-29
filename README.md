@@ -4,8 +4,9 @@ A comprehensive transport booking platform with digital wallet integration, QR t
 
 ## 🚀 Features
 
-- **User Authentication** - Sign up, sign in, session management
-- **Home Page** - Select mode of transport, fund wallet, check made booking
+- **Passengers** - Fund a wallet, book buses, trains and taxis, board with a QR ticket, cancel for a refund
+- **Marshals** - List and manage trips, scan tickets, see who is on board, cash out to a verified bank account
+- **Admins** - Bookings, trips and commission at a glance
 
 ## 🛠️ Tech Stack
 
@@ -91,6 +92,42 @@ The suite lives in `tests/Tripfinity.Tests` and runs against an in-memory SQLite
 no SQL Server or network access. It covers the sign-in rules, password reset, ticket validation and the
 seat-reservation/payment rollback path.
 
+## How sign-in is put together
+
+`AuthService` holds the account rules and nothing else. Each side effect sits behind its own interface:
+
+| Interface | Responsibility |
+| --- | --- |
+| `IAuthService` | Register, sign in, confirm an email, reset a password |
+| `IUserSession` | What is written to the browser session at sign-in and sign-out |
+| `IAccountNotifier` | Builds confirmation and reset links and emails them |
+| `IWalletProvisioner` | Opens the partner wallet. Safe to retry after an outage |
+| `IPayoutAccountVerifier` | Checks that a payout account belongs to the marshal |
+
+## How cash-out works
+
+`CashOutService` records the attempt in `Transactions` (type `CashOut`), debits the wallet, then pays the bank.
+Only one cash-out per marshal can run at a time, and repeating the same amount within a minute is refused.
+
+| Status | Meaning |
+| --- | --- |
+| `Pending` | In progress. After ten minutes the app must have stopped midway, so it joins the review list |
+| `Completed` | The bank transfer was accepted |
+| `Failed` | Refused before any money moved |
+| `Reversed` | The bank refused the transfer and the wallet was refunded |
+| `Review` | The outcome is unknown, for example after a timeout. Confirm with the partner before refunding or paying again |
+| `Settling` | An admin is settling it right now |
+
+Admins settle held cash-outs at `/admin/cashouts`: mark one as paid, refund the wallet, or close it without
+moving money. The admin's id is kept in the transaction description.
+
+## Front end
+
+One stylesheet (`wwwroot/css/app.css`) and one script (`wwwroot/js/app.js`). Behaviour is attached with
+`data-*` attributes because the CSP blocks inline scripts. `_AppLayout` serves every signed-in role and
+`_PublicLayout` serves everything else. `Utilities/TripDisplay.cs` gives views a single way to read a bus,
+train or taxi trip.
+
 ## Project layout
 
 | Path | Contents |
@@ -114,7 +151,7 @@ seat-reservation/payment rollback path.
 - Ticket QR codes carry a Data Protection–signed payload, not the bare ticket reference, so a code cannot be
   forged or guessed from the reference format. Tampered or unsigned codes are rejected; see
   `Tickets:AcceptLegacyUnsignedQr` for the one-off migration flag.
-- HSTS, HTTPS redirection and baseline security headers (CSP, `X-Frame-Options`, `nosniff`, ...) are
+- HSTS, HTTPS redirection and baseline security headers (CSP without inline scripts, `X-Frame-Options`, `nosniff`, ...) are
   enabled outside Development.
 
 stay blessed ???????

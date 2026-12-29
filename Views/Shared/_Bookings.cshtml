@@ -1,0 +1,25 @@
+@model IEnumerable<Booking>
+<div class="trips">
+    @foreach (var booking in Model)
+    {
+        var trip = booking.Trip();
+        <article class="trip">
+            <div class="trip-when">
+                <b>@trip?.LeavesAt().ToString("HH:mm")</b>
+                <span class="small">@trip?.LeavesAt().ToString("ddd d MMM yyyy")</span>
+            </div>
+            <div class="trip-body">
+                <div class="route">@trip?.Origin()<i>→</i>@trip?.Terminus()</div>
+                <div class="facts">
+                    <span class="row"><partial name="_Icon" model="booking.TransportType.ToString()" />@booking.TransportType.Label()</span>
+                    <span>@booking.NumberOfSeats @(booking.NumberOfSeats == 1 ? "seat" : "seats")</span>
+                    <span class="pill pill-@booking.Status.ToString().ToLower()">@booking.Status</span>
+                </div>
+            </div>
+            <div class="trip-end">
+                <b>@booking.TotalAmount.Naira()</b>
+                <a href="/Ticket/Details/@booking.Id" class="btn btn-quiet">View ticket</a>
+            </div>
+        </article>
+    }
+</div>

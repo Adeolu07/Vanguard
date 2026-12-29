@@ -152,7 +152,7 @@ public class PaymentService : IPaymentService
                 {
                     Amount = total * 0.15m,
                     CustomerId = adminWalletId,
-                    Description = $"Commission reversal – marshal cancelled +#{booking.Id}",
+                    Description = $"Commission reversal – marshal cancelled booking #{booking.Id}",
                     TraceId = Guid.NewGuid().ToString("N")
                 });
 

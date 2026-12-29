@@ -1,0 +1,17 @@
+@model LoginViewModel
+<partial name="_Flash" />
+<form method="post" class="card form">
+    <div asp-validation-summary="ModelOnly" role="alert"></div>
+    <div class="field">
+        <label asp-for="Email">Email address</label>
+        <input asp-for="Email" class="input" autocomplete="email" />
+        <span asp-validation-for="Email"></span>
+    </div>
+    <div class="field">
+        <label asp-for="Password">Password</label>
+        <input asp-for="Password" class="input" autocomplete="current-password" />
+        <span asp-validation-for="Password"></span>
+    </div>
+    <button type="submit" class="btn btn-block">Sign in</button>
+    <a asp-action="ForgotPassword">Forgot your password?</a>
+</form>

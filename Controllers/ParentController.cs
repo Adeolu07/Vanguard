@@ -1,27 +1,20 @@
-using Tripfinity.Interfaces;
-using Tripfinity.Models.Data.Requests;
-using Tripfinity.Models.Data.Response;
-using Tripfinity.Models.Tables;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Tripfinity.Controllers;
 
 public class ParentController : Controller
-{ 
+{
     protected int? UserId => HttpContext.Session.GetInt32("userId");
-    protected bool IsAuthenticated => HttpContext.Session.GetInt32("userId") != null;
-    
+    protected string? Role => HttpContext.Session.GetString("Role");
+    protected bool IsAuthenticated => UserId is not null;
+
     protected IActionResult RedirectToLogin() => RedirectToAction("SignIn", "Auth");
 
-    protected static async Task<WalletTransactionDetails?> FetchTransaction(IWalletService walletService, Booking booking)
+    /// <summary>Sends a signed-in user to the landing page for their role.</summary>
+    protected IActionResult RedirectToHome() => Role switch
     {
-        if (string.IsNullOrEmpty(booking.PaymentTransactionId))
-            return null;
-        var transactionRequest = await walletService.GetTransactionAsync(new GetTransactionRequest
-        {
-            TransactionId = booking.PaymentTransactionId
-        });
-        return transactionRequest.TransactionDetails!;
-    }
-
+        "Admin" => RedirectToAction("Index", "Admin"),
+        "Marshal" => RedirectToAction("Index", "Marshal"),
+        _ => RedirectToAction("Dashboard", "Home")
+    };
 }

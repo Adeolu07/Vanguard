@@ -1,7 +1,7 @@
-using System.Net;
 using Tripfinity.Interfaces;
 using Tripfinity.Models.Data.Requests;
 using Tripfinity.Models.Enums;
+using Tripfinity.Models.Tables;
 using Tripfinity.Utilities;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,15 +14,15 @@ public class MarshalController : Controller
     private readonly ITripService _tripService;
     private readonly ITicketService _ticketService;
     private readonly IMarshalService _marshalService;
-    private readonly IFastChannelService _fastChannelService;
+    private readonly ICashOutService _cashOutService;
 
     public MarshalController(ITripService tripService, ITicketService ticketService, IMarshalService marshalService,
-        IFastChannelService fastChannelService)
+        ICashOutService cashOutService)
     {
-        _tripService = tripService;;
+        _tripService = tripService;
         _ticketService = ticketService;
         _marshalService = marshalService;
-        _fastChannelService = fastChannelService;
+        _cashOutService = cashOutService;
     }
 
     private int? MarshalId => HttpContext.Session.GetInt32("marshalId");
@@ -41,10 +41,7 @@ public class MarshalController : Controller
         if (dashboard is null)
             return RedirectToMarshalLogin();
         
-        HttpContext.Session.SetInt32("userId", dashboard!.MarshalId);
-        ViewBag.FirstName = dashboard!.FirstName;
-        ViewBag.VehicleType = dashboard!.VehicleType;
-        ViewBag.VehicleId = dashboard!.VehicleId;
+        ViewBag.Stats = await _marshalService.GetTicketStatsAsync(dashboard.MarshalId, dashboard.VehicleId);
         return View(dashboard);
     }
 
@@ -54,13 +51,14 @@ public class MarshalController : Controller
         if (MarshalId is null)
             return RedirectToMarshalLogin();
     
-        var now = DateTime.Now.AddTicks(-(DateTime.Now.Ticks % TimeSpan.TicksPerMinute));
+        // A default the form will accept: trips must be at least an hour ahead.
+        var start = DateTime.Today.AddHours(DateTime.Now.Hour + 2);
         return type.ToLower() switch
         {
-            "bus" => View("CreateBus", new CreateBusTripRequest { DepartureTime = now }),
-            "railway" => View("CreateRailway", new CreateRailwayTripRequest { DepartureTime = now }),
-            "taxi" => View("CreateTaxi", new CreateTaxiTripRequest { PickupTime = now }),
-            _ => View("Error")
+            "bus" => View("CreateBus", new CreateBusTripRequest { DepartureTime = start }),
+            "railway" => View("CreateRailway", new CreateRailwayTripRequest { DepartureTime = start }),
+            "taxi" => View("CreateTaxi", new CreateTaxiTripRequest { PickupTime = start }),
+            _ => NotFound()
         };
     }
 
@@ -72,14 +70,13 @@ public class MarshalController : Controller
 
         if (!ModelState.IsValid)
         {
-            TempData["Error"] = "Invalid input.";
             return View("CreateBus", request);
         }
 
         var busTrip = await _tripService.CreateBusTripAsync(request, MarshalId.Value, MarshalVehicleId);
         if (busTrip is null)
         {
-            TempData["Error"] = "Available seats cannot exceed total seats";
+            ModelState.AddModelError("", "Available seats cannot exceed total seats");
             return View("CreateBus", request);
         }
         TempData["Success"] = "Bus trip created.";
@@ -94,14 +91,13 @@ public class MarshalController : Controller
 
         if (!ModelState.IsValid)
         {
-            TempData["Error"] = "Invalid input.";
             return View("CreateRailway", request);
         }
 
         var railwayTrip = await _tripService.CreateRailwayTripAsync(request, MarshalId.Value, MarshalVehicleId);
         if (railwayTrip is null)
         {
-            TempData["Error"] = "Available seats cannot exceed total seats.";
+            ModelState.AddModelError("", "Available seats cannot exceed total seats.");
             return View("CreateRailway", request);
         }
         TempData["Success"] = "Railway trip created.";
@@ -116,14 +112,13 @@ public class MarshalController : Controller
 
         if (!ModelState.IsValid)
         {
-            TempData["Error"] = "Invalid input.";
             return View("CreateTaxi", req);
         }
 
         var taxiTrip = await _tripService.CreateTaxiTripAsync(req, MarshalId.Value, MarshalVehicleId);
         if (taxiTrip is null)
         {
-            TempData["Error"] = "Passengers cannot exceed 4.";
+            ModelState.AddModelError("", "Passengers cannot exceed 4.");
             return View("CreateTaxi", req);
         }
         TempData["Success"] = "Taxi trip created.";
@@ -138,7 +133,7 @@ public class MarshalController : Controller
 
         ViewBag.VehicleType = MarshalVehicleType;
         var trips = await _marshalService.GetMarshalTripsAsync(MarshalId.Value, MarshalVehicleType);
-        return View("MyTrips", trips ?? new List<object>());
+        return View("MyTrips", trips ?? Array.Empty<ITrip>());
     }
 
     [HttpPost("trips/cancel")]
@@ -154,7 +149,7 @@ public class MarshalController : Controller
         }
 
         var ok = await _tripService.CancelTripAsync(type, tripId, MarshalId.Value, reason);
-        TempData[ok ? "Success" : "Error"] = ok ? "Trip cancelled." : "Trip not found.";
+        TempData[ok ? "Success" : "Error"] = ok ? "Trip cancelled and passengers refunded." : "That trip cannot be cancelled.";
         return RedirectToAction("MyTrips");
     }
 
@@ -174,7 +169,7 @@ public class MarshalController : Controller
 
         if (string.IsNullOrWhiteSpace(ticketCode))
         {
-            TempData["Error"] = "No ticket code provided.";
+            ViewBag.ScanError = "No ticket code provided.";
             return View("Scan");
         }
         
@@ -184,17 +179,16 @@ public class MarshalController : Controller
         { // Handle duplicate scans separately for clearer feedback
             if (result.Ticket?.Status == TicketStatus.Validated)
             {
-                TempData["Error"] = $"{result.Message} (Validated by Marshal {result.Ticket.ValidatedByMarshalId})";
+                ViewBag.ScanError = result.Message;
                 ViewBag.ValidatedTicket = result.Ticket;
             }
             else
             {
-                TempData["Error"] = result.Message;
+                ViewBag.ScanError = result.Message;
             }
         }
         else
         {
-            TempData["Success"] = $"Ticket {result.Ticket!.TicketReference} validated successfully!";
             ViewBag.ValidatedTicket = result.Ticket;
         }
         return View("Scan");
@@ -235,34 +229,7 @@ public class MarshalController : Controller
             var userId = HttpContext.Session.GetInt32("userId");
             if (userId == null) return Unauthorized(new { message = "Not signed in." });
 
-            if (request.Amount <= 0) return BadRequest(new { message = "Enter a valid amount" });
-
-            // Server-side balance check — never trust the amount from the client.
-            var wallet = await _marshalService.GetWalletInfoAsync(userId.Value);
-
-            if (wallet.Balance < request.Amount)
-                return BadRequest(new { message = "Insufficient balance." });
-
-            var account = await _marshalService.GetBankAccountAsync(userId.Value);
-
-            if (account is null)
-                return BadRequest(new { message = "No bank account is linked. Add one from your profile" });
-
-            // The FastChannel service builds traceId, timestamp and signature internally.
-            var details = new TransactionDetails
-            {
-                CreditAccount = account.AccountNumber,
-                CreditAccountName = account.AccountName,
-                CreditBankCode = account.BankCode,
-                Narration = "Marshal wallet cashout",
-                Amount = request.Amount
-            };
-
-            var (statusCode, response) = await _fastChannelService.SinglePostAsync(details);
-            if (statusCode != HttpStatusCode.OK || response?.ResponseHeader?.ResponseCode != "00")
-                return BadRequest(new { message = response?.ResponseHeader?.ResponseMessage ?? "Cash out failed." });
-
-            var result = await _marshalService.CashOutAsync(userId.Value, request.Amount);
+            var result = await _cashOutService.CashOutAsync(userId.Value, request.Amount);
             if (!result.Success) return BadRequest(new { message = result.Message });
 
             return Ok(new { success = true, message = result.Message });

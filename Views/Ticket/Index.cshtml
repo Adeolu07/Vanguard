@@ -1,68 +1,18 @@
-@model Tripfinity.Models.ViewModels.TicketIndexViewModel
+@model TicketIndexViewModel
 @{
-    Layout = "_DashboardLayout";
-    ViewData["Title"] = "My Tickets";
-    ViewData["ActiveNav"] = "Tickets";
+    ViewData["Title"] = "My tickets";
+    ViewData["Nav"] = "My tickets";
 }
-@section Styles {
-    <link rel="stylesheet" href="~/css/ticket-list.css" />
-}
-
-
-<section class="welcome-section">
-    <span class="sub-brand">TRAVEL HISTORY</span>
-    <h1>My Tickets</h1>
-    <p>All your booked trips in one place.</p>
-</section>
-
-@if (Model.Bookings.Any())
+<div class="page-head"><h1>My tickets</h1></div>
+@if (Model.Bookings.Count > 0)
 {
-    <div class="tickets-list">
-        @foreach (var booking in Model.Bookings)
-        {
-            <div class="ticket-row">
-                <div class="ticket-row-left">
-                    <div class="ticket-type-icon">
-                        @if (booking.BusTrip != null)
-                        {<span>🚌</span>}
-                        else if (booking.TaxiTrip != null)
-                        {<span>🚕</span>}
-                        else if (booking.RailwayTrip != null)
-                        {<span>🚆</span>}
-                    </div>
-                    <div class="ticket-route-info">
-                        @if (booking.BusTrip != null)
-                        {
-                            <strong>@booking.BusTrip.From → @booking.BusTrip.Destination</strong>
-                            <div class="ticket-meta">📅 @booking.BusTrip.DepartureTime.ToString("MMM dd, yyyy - hh:mm tt")</div>
-                        }
-                        else if (booking.TaxiTrip != null)
-                        {
-                            <strong>@booking.TaxiTrip.PickupLocation → @booking.TaxiTrip.DropoffLocation</strong>
-                            <div class="ticket-meta">📅 @booking.TaxiTrip.PickupTime.ToString("MMM dd, yyyy - hh:mm tt")</div>
-                        }
-                        else if (booking.RailwayTrip != null)
-                        {
-                            <strong>@booking.RailwayTrip.From → @booking.RailwayTrip.Destination</strong>
-                            <div class="ticket-meta">📅 @booking.RailwayTrip.DepartureTime.ToString("MMM dd, yyyy - hh:mm tt") | @booking.RailwayTrip.TrainClass</div>
-                        }
-                    </div>
-                </div>
-                <div class="ticket-row-right">
-                    <span class="ticket-status @booking.Status.ToString().ToLower()">@booking.Status</span>
-                    <span class="ticket-seats">🎫 @booking.NumberOfSeats</span>
-                    <span class="ticket-price">₦@booking.TotalAmount.ToString("N0")</span>
-                    <a href="/Ticket/Details/@booking.Id" class="btn-view">View →</a>
-                </div>
-            </div>
-        }
-    </div>
+    <partial name="_Bookings" model="Model.Bookings" />
 }
 else
 {
-    <div class="empty-state-box">
-        <h3>No tickets yet</h3>
-        <p>You haven't booked any trips. Start your first journey!</p>
-        <a href="/BusTrips/Index" class="btn-action-primary">Book a Trip</a>
+    <div class="empty">
+        <h2>No tickets yet</h2>
+        <p class="muted">Tickets for the trips you book are kept here.</p>
+        <a href="/Trips/Bus" class="btn">Find a trip</a>
     </div>
 }

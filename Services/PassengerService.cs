@@ -2,6 +2,7 @@ using Tripfinity.Interfaces;
 using Tripfinity.Models.Data;
 using Tripfinity.Models.Data.Requests;
 using Tripfinity.Models.Data.Response;
+using Tripfinity.Models.Enums;
 using Tripfinity.Models.Tables;
 using Tripfinity.Models.ViewModels;
 using Microsoft.EntityFrameworkCore;
@@ -14,13 +15,16 @@ public class PassengerService : IPassengerService
     private readonly IWalletService _wallet;
     private readonly ILogger<PassengerService> _logger;
     private readonly ITicketService _ticketService;
+    private readonly IWalletProvisioner _wallets;
 
-    public PassengerService(AppDbContext context, IWalletService wallet, ILogger<PassengerService> logger, ITicketService ticketService)
+    public PassengerService(AppDbContext context, IWalletService wallet, ILogger<PassengerService> logger,
+        ITicketService ticketService, IWalletProvisioner wallets)
     {
         _context = context;
         _wallet = wallet;
         _logger = logger;
         _ticketService = ticketService;
+        _wallets = wallets;
     }
 
     public async Task<User?> GetPassengerAsync(int userId)
@@ -49,8 +53,13 @@ public class PassengerService : IPassengerService
             .Include(b => b.BusTrip)
             .Include(b => b.TaxiTrip)
             .Include(b => b.RailwayTrip)
-            .Where(b => b.UserId == userId && b.BookingDate > DateTime.Now)
-            .OrderByDescending(b => b.BookingDate)
+            .Where(b => b.UserId == userId && b.Status == BookingStatus.Confirmed
+                        && ((b.BusTrip != null && b.BusTrip.DepartureTime > DateTime.Now)
+                            || (b.RailwayTrip != null && b.RailwayTrip.DepartureTime > DateTime.Now)
+                            || (b.TaxiTrip != null && b.TaxiTrip.PickupTime > DateTime.Now)))
+            .OrderBy(b => b.BusTrip != null ? b.BusTrip.DepartureTime
+                : b.RailwayTrip != null ? b.RailwayTrip.DepartureTime
+                : b.TaxiTrip!.PickupTime)
             .Take(10)
             .ToListAsync();
 
@@ -109,8 +118,6 @@ public class PassengerService : IPassengerService
         var user = await GetPassengerAsync(userId);
         if (user is null || string.IsNullOrWhiteSpace(user.UserWalletId))
             return null;
-        var balance = await GetWalletBalanceAsync(user.UserWalletId);
-
         var request = new GetTransactionListRequest
         {
             CustomerId = user.UserWalletId,
@@ -121,13 +128,20 @@ public class PassengerService : IPassengerService
                 DateRange = new DateRange { Start = DateTime.Now.AddMonths(-3), End = DateTime.Now }
             }
         };
-        var response = await _wallet.GetTransactionList(request);
+        GetTransactionListResponse? response = null;
+        try
+        {
+            response = await _wallet.GetTransactionList(request);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to fetch transactions for user {UserId}", userId);
+        }
 
         var viewModel = new TransactionsViewModel
         {
             WalletId = user.UserWalletId,
-            Balance = balance,
-            Transactions = response.TransactionDetailsList?
+            Transactions = response?.TransactionDetailsList?
                 .Select(details => new TransactionDetailsList
                 {
                     TranType = details.TranType,
@@ -135,11 +149,11 @@ public class PassengerService : IPassengerService
                     Description = details.Description,
                     TransactionId = details.TransactionId,
                     SessionId = details.SessionId
-                }).ToList() ?? [],
-            CurrentPage = response.Pagination?.CurrentPage ?? page,
-            TotalPages = response.Pagination?.TotalPages ?? 1,
-            HasPrevious = response.Pagination?.HasPrevious ?? false,
-            HasNext = response.Pagination?.HasNext ?? false
+                }).ToList(), // null means the service could not answer
+            CurrentPage = response?.Pagination?.CurrentPage ?? page,
+            TotalPages = response?.Pagination?.TotalPages ?? 1,
+            HasPrevious = response?.Pagination?.HasPrevious ?? false,
+            HasNext = response?.Pagination?.HasNext ?? false
         };
 
         return viewModel;
@@ -157,22 +171,9 @@ public class PassengerService : IPassengerService
         if (!string.IsNullOrWhiteSpace(user.UserWalletId))
             return ServiceResult.Ok("Your wallet is already active.");
 
-        var response = await _wallet.CreateWalletAsync(new CreateWalletRequest
-        {
-            FirstName = user.FirstName,
-            LastName = user.LastName,
-            CustomerAlias = user.Email
-        });
-
-        if (response?.ResponseHeader?.ResponseCode != "00"
-            || string.IsNullOrEmpty(response.AccountDetails?.CustomerId))
-        {
-            _logger.LogWarning("Wallet setup failed for user {UserId}: {Message}",
-                userId, response?.ResponseHeader?.ResponseMessage ?? "wallet service unavailable");
+        if (!await _wallets.EnsureWalletAsync(user))
             return ServiceResult.Fail("We could not set up your wallet yet. Please try again shortly.");
-        }
 
-        user.UserWalletId = response.AccountDetails.CustomerId;
         await _context.SaveChangesAsync();
 
         _logger.LogInformation("Wallet setup completed for user {UserId}", userId);
