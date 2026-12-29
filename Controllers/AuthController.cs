@@ -16,6 +16,7 @@ public class AuthController(IAuthService auth, IUserSession session) : ParentCon
     [HttpGet] public IActionResult SignUp() => GuestView();
     [HttpGet] public IActionResult MarshalSignUp() => GuestView();
     [HttpGet] public IActionResult ForgotPassword() => View();
+    [HttpGet] public IActionResult ResendConfirmation() => View();
     [HttpGet] public IActionResult PassengerConfirmation() => View("CheckEmail", "SignIn");
     [HttpGet] public IActionResult MarshalConfirmation() => View("CheckEmail", "MarshalSignIn");
 
@@ -41,11 +42,26 @@ public class AuthController(IAuthService auth, IUserSession session) : ParentCon
     public async Task<IActionResult> ConfirmEmail(int userId, string? token)
     {
         if (await auth.ConfirmEmailAsync(userId, token))
+        {
             TempData["Success"] = "Your email is confirmed. You can sign in now.";
-        else
-            TempData["Error"] = "That confirmation link is invalid or has expired.";
+            return RedirectToAction(nameof(SignIn));
+        }
 
-        return RedirectToAction(nameof(SignIn));
+        TempData["Error"] = "That confirmation link is invalid or has expired. Ask for a new one below.";
+        return RedirectToAction(nameof(ResendConfirmation));
+    }
+
+    [HttpPost, EnableRateLimiting(RateLimitPolicies.Authentication)]
+    public async Task<IActionResult> ResendConfirmation(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            ModelState.AddModelError("", "Email is required.");
+            return View();
+        }
+
+        TempData["Success"] = (await auth.ResendConfirmationAsync(email.Trim())).Message;
+        return RedirectToAction(nameof(ResendConfirmation));
     }
 
     [HttpPost, EnableRateLimiting(RateLimitPolicies.Authentication)]

@@ -1,0 +1,15 @@
+@{ ViewData["Title"] = "Get a new confirmation link"; }
+<div class="auth">
+    <h1>Get a new confirmation link</h1>
+    <p class="muted">Enter your email address and we'll send you another link to activate your account.</p>
+    <partial name="_Flash" />
+    <form asp-action="ResendConfirmation" method="post" class="card form">
+        <div asp-validation-summary="ModelOnly" role="alert"></div>
+        <div class="field">
+            <label for="email">Email address</label>
+            <input type="email" name="email" id="email" class="input" autocomplete="email" required />
+        </div>
+        <button type="submit" class="btn">Send new link</button>
+    </form>
+    <p><a asp-action="DecisionLogin">Back to sign in</a></p>
+</div>

@@ -141,7 +141,8 @@ public class FastChannelService : IFastChannelService
             try
             {
                 var merchantId = _config["FastChannel:MerchantId"]!;
-                var traceId = $"TRC-{Random.Shared.Next(0, 999999)}";
+                // Unique per attempt: a repeated reference could be mistaken for an earlier payout.
+                var traceId = $"TRC-{Guid.NewGuid().ToString("N")[..20].ToUpperInvariant()}";
                 var timestamp = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 var signature = ComputeSha512Hex(merchantId + traceId + timestamp + credential.Key);
 
@@ -161,8 +162,8 @@ public class FastChannelService : IFastChannelService
                     new StringContent(req, Encoding.UTF8, "application/json"));
                 var rawContent = await res.Content.ReadAsStringAsync();
                 var response = JsonConvert.DeserializeObject<FcSinglePostRes>(rawContent);
-                _logger.LogInformation("Single Post response [Status={StatusCode}], [ResponseCode={ResponseCode}]",
-                    (int)res.StatusCode, response?.ResponseHeader.ResponseCode);
+                _logger.LogInformation("Single Post {TraceId} ({Narration}) response [Status={StatusCode}], [ResponseCode={ResponseCode}]",
+                    traceId, details.Narration, (int)res.StatusCode, response?.ResponseHeader.ResponseCode);
 
                 if (response is null)
                 {
@@ -175,7 +176,7 @@ public class FastChannelService : IFastChannelService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Single Post send error");
+                _logger.LogError(ex, "Single Post send error ({Narration})", details.Narration);
                 return (HttpStatusCode.BadGateway, FailedSinglePost("FastChannel is unavailable."));
             }
         }

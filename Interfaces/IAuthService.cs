@@ -13,6 +13,7 @@ public interface IAuthService
     Task<AuthResponse> RegisterMarshalAsync(MarshalRegisterViewModel model);
     Task<AuthResponse> SignInAsync(string email, string password);
     Task<bool> ConfirmEmailAsync(int userId, string? token);
+    Task<AuthResponse> ResendConfirmationAsync(string email);
     Task<AuthResponse> ForgotPasswordAsync(string email);
     Task<AuthResponse> ResetPasswordAsync(string email, string token, string newPassword);
 }

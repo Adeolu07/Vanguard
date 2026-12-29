@@ -117,6 +117,25 @@ public class AuthService(
         return true;
     }
 
+    public async Task<AuthResponse> ResendConfirmationAsync(string email)
+    {
+        // At most one a minute per account, so the form cannot be used to flood an inbox.
+        if (await FindAsync(email) is { IsEmailConfirmed: false } user
+            && !(user.EmailConfirmationSentAt > DateTime.UtcNow.AddMinutes(-1)))
+        {
+            // A link that still works is sent again, so either email will do.
+            if (string.IsNullOrEmpty(user.EmailConfirmationToken) || !(user.ConfirmationTokenExpiry > DateTime.UtcNow))
+                user.EmailConfirmationToken = NewToken();
+            user.ConfirmationTokenExpiry = DateTime.UtcNow.AddDays(1);
+            user.EmailConfirmationSentAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            await notifier.SendConfirmationAsync(user);
+        }
+
+        // Same answer either way, so the form cannot be used to discover accounts.
+        return Ok("If that account is waiting to be confirmed, a new link is on its way. Allow a minute before asking again.");
+    }
+
     public async Task<AuthResponse> ForgotPasswordAsync(string email)
     {
         if (await FindAsync(email) is { } user)
@@ -154,6 +173,7 @@ public class AuthService(
             user.PasswordHash = hasher.HashPassword(user, password);
             user.EmailConfirmationToken = NewToken();
             user.ConfirmationTokenExpiry = DateTime.UtcNow.AddDays(1);
+            user.EmailConfirmationSentAt = DateTime.UtcNow;
 
             db.Users.Add(user);
             if (payout is not null) db.MarshalBankAccounts.Add(payout);

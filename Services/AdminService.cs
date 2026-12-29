@@ -11,18 +11,27 @@ public class AdminService : IAdminService
 {
     private readonly AppDbContext _context;
     private readonly IWalletService _walletService;
+    private readonly string? _commissionEmail;
 
-    public AdminService(AppDbContext context, IWalletService walletService)
+    public AdminService(AppDbContext context, IWalletService walletService, IConfiguration configuration)
     {
         _context = context;
         _walletService = walletService;
+        _commissionEmail = configuration["Commission:AdminEmail"]?.Trim();
     }
 
+    /// <summary>
+    /// The wallet that collects commission: the admin named in Commission:AdminEmail, or the longest-standing
+    /// admin with a wallet when that is not set. A name that matches nobody returns null, so a typo stops
+    /// bookings instead of quietly paying someone else.
+    /// </summary>
     public async Task<string?> GetAdminWalletIdAsync()
     {
-        var admin = await _context.Users
-            .FirstOrDefaultAsync(u => u.Role == "Admin");
-        return admin?.UserWalletId;
+        var admins = _context.Users.Where(u => u.Role == "Admin" && u.UserWalletId != null && u.UserWalletId != "");
+        if (!string.IsNullOrEmpty(_commissionEmail))
+            admins = admins.Where(u => u.Email == _commissionEmail);
+
+        return await admins.OrderBy(u => u.Id).Select(u => u.UserWalletId).FirstOrDefaultAsync();
     }
 
     public Task<MarshalWalletViewModel> GetAdminWalletInfoAsync(string walletId, int page) =>

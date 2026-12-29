@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Tripfinity.Models.Data.Requests;
 using Tripfinity.Models.Data.Response;
@@ -25,7 +26,7 @@ public class RefundTests : IDisposable
     {
         var payments = new PaymentService(_db.Context, _wallet,
             new MarshalService(_db.Context, _wallet, new PayoutAccountVerifier(new FakeCipService(), NullLogger<PayoutAccountVerifier>.Instance)),
-            new AdminService(_db.Context, _wallet), NullLogger<PaymentService>.Instance);
+            new AdminService(_db.Context, _wallet, new ConfigurationBuilder().Build()), NullLogger<PaymentService>.Instance);
         _held = payments;
         _bookings = new BookingService(_db.Context, new TicketService(_db.Context, NullLogger<TicketService>.Instance,
             TestDataProtection.CreatePayload(), TestDataProtection.Configuration()), payments, NullLogger<BookingService>.Instance);
