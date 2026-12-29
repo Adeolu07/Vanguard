@@ -83,7 +83,7 @@ public class RevampRegressionTests
         var bookings = new BookingService(db.Context, Tickets(db), new FakePaymentService(true), NullLogger<BookingService>.Instance);
         var service = new TripService(db.Context, bookings, NullLogger<TripService>.Instance);
 
-        Assert.False(await service.CancelTripAsync(TransportType.Bus, trip.Id, marshal.Id, "late"));
+        Assert.False((await service.CancelTripAsync(TransportType.Bus, trip.Id, marshal.Id, "late")).Success);
         Assert.Equal(TripStatus.Completed, trip.Status);
     }
 }

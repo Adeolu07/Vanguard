@@ -200,61 +200,89 @@ public class BookingService : IBookingService
     if (booking.Status == BookingStatus.Cancelled)
         return Failed("Already cancelled");
 
-    var ticket = await _context.Tickets.FirstOrDefaultAsync(t => t.BookingId == bookingId);
-    if (ticket is { Status: TicketStatus.Validated })
-        return Failed("Ticket already used and cannot be cancelled");
-
     var user = await _context.Users.FindAsync(booking.UserId);
     if (user == null || string.IsNullOrEmpty(user.UserWalletId))
         return Failed("Wallet not found");
 
+    var ticketStatus = await _context.Tickets.Where(t => t.BookingId == bookingId)
+        .Select(t => (TicketStatus?)t.Status).FirstOrDefaultAsync();
     var tripTime = ResolveTripTime(booking);
     var now = DateTime.Now;
-    
-    // Process payment cancellation
+
+    // Claimed before any money moves: two cancellations arriving together must not both refund.
+    var claimed = await _context.Bookings
+        .Where(b => b.Id == bookingId && b.Status == BookingStatus.Confirmed)
+        .ExecuteUpdateAsync(set => set
+            .SetProperty(b => b.Status, BookingStatus.Cancelled)
+            .SetProperty(b => b.CancelledAt, now)
+            .SetProperty(b => b.CancellationReason, reason));
+    if (claimed == 0)
+        return Failed("This booking cannot be cancelled. It may already be cancelled.");
+
+    var ticketClaimed = await _context.Tickets
+        .Where(t => t.BookingId == bookingId && t.Status != TicketStatus.Validated)
+        .ExecuteUpdateAsync(set => set.SetProperty(t => t.Status, TicketStatus.Cancelled));
+    if (ticketStatus is not null && ticketClaimed == 0)
+    {
+        await ReopenAsync(bookingId, null);
+        return Failed("Ticket already used and cannot be cancelled");
+    }
+
     var isMarshalCancelling = requestingUserId == null;
-    var paymentResult = await _paymentService.ProcessCancellationAsync(booking, user, isMarshalCancelling, tripTime);
+    PaymentResult payment;
+    try
+    {
+        payment = await _paymentService.ProcessCancellationAsync(booking, user, isMarshalCancelling, tripTime);
+    }
+    catch (Exception ex)
+    {
+        // Money may already have moved, so the booking stays cancelled and the refund goes to a person.
+        _logger.LogError(ex, "Refund for booking {BookingId} stopped midway and needs manual review", bookingId);
+        payment = new PaymentResult
+        {
+            Success = true, Refunded = true, NeedsReview = true,
+            ErrorMessage = $"Your refund is not confirmed yet. Quote booking {bookingId} if it does not arrive."
+        };
+    }
 
-    string message;
-
-    if (!paymentResult.Refunded)
+    if (!payment.Success)
     {
-        message = "Booking cancelled, no refund for no-show";
+        await ReopenAsync(bookingId, ticketStatus);
+        return Failed(payment.ErrorMessage ?? "Cancellation failed");
     }
-    else if (isMarshalCancelling)
-    {
-        message = "Booking cancelled by marshal, passenger fully refunded";
-    }
-    else
-    {
-        message = "Booking cancelled and refund processed";
-    }
-    
-    if (!paymentResult.Success)
-        return Failed(paymentResult.ErrorMessage ?? "Cancellation failed");
 
     // if trip has not started, open a seat back up
     var tripId = booking.BusTripId ?? booking.RailwayTripId ?? booking.TaxiTripId;
     if (tripTime > now && tripId is not null)
         await ReleaseSeatsAsync(booking.TransportType, tripId.Value, booking.NumberOfSeats);
-    
-    
-    // Finalize booking cancellation
-    booking.CancelledAt = now;
-    booking.CancellationReason = reason;
-    booking.Status = BookingStatus.Cancelled;
-    ticket?.Status = TicketStatus.Cancelled;
 
-    await _context.SaveChangesAsync();
     return new BookingResult
     {
         Success = true,
         Status = BookingStatus.Cancelled,
-        Message = message,
+        RefundNeedsReview = payment.NeedsReview,
+        Message = payment switch
+        {
+            { Refunded: false } => "Booking cancelled, no refund for no-show",
+            { NeedsReview: true } => $"Booking cancelled. {payment.ErrorMessage}",
+            _ when isMarshalCancelling => "Booking cancelled by marshal, passenger fully refunded",
+            _ => "Booking cancelled and refund processed"
+        },
         Booking = booking
-    }; 
+    };
     }
-    
+
+    /// <summary>Undoes the claim when no money moved, putting the booking and its ticket back as they were.</summary>
+    private async Task ReopenAsync(int bookingId, TicketStatus? ticketStatus)
+    {
+        await _context.Bookings.Where(b => b.Id == bookingId).ExecuteUpdateAsync(set => set
+            .SetProperty(b => b.Status, BookingStatus.Confirmed)
+            .SetProperty(b => b.CancelledAt, (DateTime?)null)
+            .SetProperty(b => b.CancellationReason, (string?)null));
+        if (ticketStatus is { } previous)
+            await _context.Tickets.Where(t => t.BookingId == bookingId)
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.Status, previous));
+    }
 
     // Core booking
     private async Task<BookingResult> ProcessBookingAsync(User user, Booking booking,

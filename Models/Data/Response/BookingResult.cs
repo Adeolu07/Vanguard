@@ -12,6 +12,9 @@ public class BookingResult
     // Confirmed | InsufficientFunds | Failed
     public BookingStatus Status { get; set; }
 
+    // Cancelled, but the passenger's refund is not confirmed.
+    public bool RefundNeedsReview { get; set; }
+
     public Booking? Booking { get; set; }
     public Ticket? Ticket { get; set; }
 }

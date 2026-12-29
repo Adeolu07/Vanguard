@@ -1,6 +1,7 @@
 using Tripfinity.Interfaces;
 using Tripfinity.Models.Data;
 using Tripfinity.Models.Data.Requests;
+using Tripfinity.Models.Data.Response;
 using Tripfinity.Models.Enums;
 using Tripfinity.Models.Tables;
 using Microsoft.EntityFrameworkCore;
@@ -88,23 +89,37 @@ public class TripService : ITripService
         
     }
 
-    public async Task<bool> CancelTripAsync(TransportType transportType, int tripId, int marshalId, string reason)
+    public async Task<ServiceResult> CancelTripAsync(TransportType transportType, int tripId, int marshalId, string reason)
     {
-        var found = await DeactivateTripAsync(transportType, tripId, marshalId);
-        if (!found) 
-            return false;
+        if (!await DeactivateTripAsync(transportType, tripId, marshalId))
+            return ServiceResult.Fail("That trip cannot be cancelled.");
 
-        var activeBookings = await GetActiveBookingsAsync(transportType, tripId);
-        foreach (var booking in activeBookings)
+        var bookings = await GetActiveBookingsAsync(transportType, tripId);
+        var unconfirmed = 0;
+        foreach (var booking in bookings)
         {
-            // System-initiated cancel (requestingUserId = null) refunds the passenger when eligible.
-            await _bookingService.CancelBookingAsync(booking.Id, null, reason);
+            try
+            {
+                // System-initiated cancel (requestingUserId = null) refunds the passenger in full.
+                var result = await _bookingService.CancelBookingAsync(booking.Id, null, reason);
+                if (result is { Success: true, RefundNeedsReview: false }) continue;
+                _logger.LogError("Refund for booking {BookingId} on cancelled trip {TripId} is not confirmed: {Message}",
+                    booking.Id, tripId, result.Message);
+            }
+            catch (Exception ex)
+            {
+                // One failure must not leave the remaining passengers without a refund.
+                _logger.LogError(ex, "Cancelling booking {BookingId} on trip {TripId} failed", booking.Id, tripId);
+            }
+            unconfirmed++;
         }
 
         _logger.LogInformation(
-            "Marshal {MarshalId} cancelled {Type} trip {TripId}; {Count} booking(s) processed",
-            marshalId, transportType, tripId, activeBookings.Count);
-        return true;
+            "Marshal {MarshalId} cancelled {Type} trip {TripId}; {Count} booking(s) processed, {Unconfirmed} unconfirmed",
+            marshalId, transportType, tripId, bookings.Count, unconfirmed);
+        return ServiceResult.Ok(unconfirmed == 0
+            ? "Trip cancelled and passengers refunded."
+            : $"Trip cancelled. {unconfirmed} of {bookings.Count} refunds could not be confirmed. Contact support so they can be settled.");
     }
 
     // Cancelling refunds every passenger, so a finished trip must not be cancellable.

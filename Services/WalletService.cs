@@ -189,20 +189,36 @@ public class WalletService : IWalletService
             return;
         }
 
-        _context.Transactions.Add(new Transaction
+        await SaveLogAsync(new Transaction
         {
             UserId = user.Id,
             Type = type,
             Amount = data.Amount,
             Currency = "NGN",
-            Description = data.Description,
+            Description = data.Description ?? "",
             ExternalReference = data.TransactionId,
             InternalReference = data.TraceId,
             Status = "Completed",
             CreatedAt = DateTime.Now,
             CompletedAt = DateTime.Now
         });
-        await _context.SaveChangesAsync();
+    }
+
+    // The money has already moved. A failed log entry must not be reported as a failed payment,
+    // nor linger in the context and break the caller's next save.
+    private async Task SaveLogAsync(Transaction entry)
+    {
+        _context.Transactions.Add(entry);
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            _context.Entry(entry).State = Microsoft.EntityFrameworkCore.EntityState.Detached;
+            _logger.LogError(ex, "Could not log wallet transaction {TransactionId} for user {UserId}",
+                entry.ExternalReference, entry.UserId);
+        }
     }
 
     public async Task<CreateWalletResponse> CreateWalletAsync(CreateWalletRequest createWallet)
@@ -470,32 +486,25 @@ public class WalletService : IWalletService
             {
                 _logger.LogInformation("Successful refund");
 
-                var localTransaction = _context.Transactions
+                var original = _context.Transactions
                     .FirstOrDefault(t => t.ExternalReference == refund.TransactionId && t.Type == "Debit");
 
-                var originalTransaction = await GetTransactionAsync(new GetTransactionRequest
-                {
-                    TransactionId = refund.TransactionId
-                });
-
-                var amount = originalTransaction.TransactionDetails?.Amount ?? localTransaction?.Amount ?? 0m;
-                var userId = localTransaction?.UserId ?? 0;
-                var description = localTransaction?.Description ?? refund.Description;
-
-                _context.Transactions.Add(new Transaction
-                {
-                    UserId = userId,
-                    Type = "Refund",
-                    Amount = amount,
-                    Currency = "NGN",
-                    Description = $"Refund: {description}",
-                    ExternalReference = refund.TransactionId,
-                    InternalReference = localTransaction!.InternalReference ?? refund.TransactionId,
-                    Status = "Completed",
-                    CreatedAt = DateTime.Now,
-                    CompletedAt = DateTime.Now
-                });
-                await _context.SaveChangesAsync();
+                if (original is null)
+                    _logger.LogWarning("Refunded {TransactionId}, which has no local record", refund.TransactionId);
+                else
+                    await SaveLogAsync(new Transaction
+                    {
+                        UserId = original.UserId,
+                        Type = "Refund",
+                        Amount = original.Amount,
+                        Currency = "NGN",
+                        Description = $"Refund: {original.Description}",
+                        ExternalReference = refund.TransactionId,
+                        InternalReference = original.InternalReference ?? refund.TransactionId,
+                        Status = "Completed",
+                        CreatedAt = DateTime.Now,
+                        CompletedAt = DateTime.Now
+                    });
             }
 
             return result;

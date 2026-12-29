@@ -148,8 +148,8 @@ public class MarshalController : Controller
             return RedirectToAction("MyTrips");
         }
 
-        var ok = await _tripService.CancelTripAsync(type, tripId, MarshalId.Value, reason);
-        TempData[ok ? "Success" : "Error"] = ok ? "Trip cancelled and passengers refunded." : "That trip cannot be cancelled.";
+        var result = await _tripService.CancelTripAsync(type, tripId, MarshalId.Value, reason);
+        TempData[result.Success ? "Success" : "Error"] = result.Message;
         return RedirectToAction("MyTrips");
     }
 

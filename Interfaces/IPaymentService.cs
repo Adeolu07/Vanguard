@@ -15,4 +15,7 @@ public class PaymentResult
     public string? TransactionId { get; set; }
     public string? TraceId { get; set; }
     public bool Refunded { get; set; }
+
+    /// <summary>The refund was sent but not confirmed, so a person has to check it.</summary>
+    public bool NeedsReview { get; set; }
 }
