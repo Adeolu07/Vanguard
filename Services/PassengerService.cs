@@ -48,20 +48,24 @@ public class PassengerService : IPassengerService
         }
     }
 
-    public async Task<List<Booking>> GetUpcomingBookingsAsync(int userId) =>
-        await _context.Bookings
+    public async Task<List<Booking>> GetUpcomingBookingsAsync(int userId) 
+    {
+        // Read here, not in the query, where it would become the database server's clock.
+        var now = DateTime.Now;
+        return await _context.Bookings
             .Include(b => b.BusTrip)
             .Include(b => b.TaxiTrip)
             .Include(b => b.RailwayTrip)
             .Where(b => b.UserId == userId && b.Status == BookingStatus.Confirmed
-                        && ((b.BusTrip != null && b.BusTrip.DepartureTime > DateTime.Now)
-                            || (b.RailwayTrip != null && b.RailwayTrip.DepartureTime > DateTime.Now)
-                            || (b.TaxiTrip != null && b.TaxiTrip.PickupTime > DateTime.Now)))
+                        && ((b.BusTrip != null && b.BusTrip.DepartureTime > now)
+                            || (b.RailwayTrip != null && b.RailwayTrip.DepartureTime > now)
+                            || (b.TaxiTrip != null && b.TaxiTrip.PickupTime > now)))
             .OrderBy(b => b.BusTrip != null ? b.BusTrip.DepartureTime
                 : b.RailwayTrip != null ? b.RailwayTrip.DepartureTime
                 : b.TaxiTrip!.PickupTime)
             .Take(10)
             .ToListAsync();
+    }
 
     public async Task<TicketIndexViewModel> GetTicketIndexAsync(int userId)
     {

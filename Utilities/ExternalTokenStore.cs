@@ -66,14 +66,16 @@ public class ExternalTokenStore
 
         if (!forceRefresh)
         {
+            // Read here, not in the query, where it would become the database server's clock.
+            var now = DateTime.Now;
             var stored = await _context.ExternalApiTokens
                 .AsNoTracking()
-                .FirstOrDefaultAsync(t => t.Provider == provider && t.ExpiryDate > DateTime.Now);
+                .FirstOrDefaultAsync(t => t.Provider == provider && t.ExpiryDate > now);
 
             if (stored is not null)
             {
                 var plaintext = Unprotect(stored.Token);
-                _cache.Set(cacheKey, plaintext, stored.ExpiryDate - DateTime.Now);
+                _cache.Set(cacheKey, plaintext, stored.ExpiryDate - now);
                 _logger.LogDebug("{Provider} token from database", provider);
                 return plaintext;
             }
@@ -138,9 +140,11 @@ public class ExternalTokenStore
 
             if (!forceRefresh)
             {
+                // Read here, not in the query, where it would become the database server's clock.
+                var now = DateTime.Now;
                 var stored = await _context.ExternalApiTokens
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(t => t.Provider == provider && t.ExpiryDate > DateTime.Now);
+                    .FirstOrDefaultAsync(t => t.Provider == provider && t.ExpiryDate > now);
 
                 if (stored is not null)
                 {
@@ -148,7 +152,7 @@ public class ExternalTokenStore
                         Unprotect(stored.Token),
                         Unprotect(stored.Key ?? string.Empty),
                         stored.ExpiryDate);
-                    _cache.Set(cacheKey, fromDb, stored.ExpiryDate - DateTime.Now);
+                    _cache.Set(cacheKey, fromDb, stored.ExpiryDate - now);
                     _logger.LogDebug("{Provider} credential from database", provider);
                     return fromDb;
                 }
